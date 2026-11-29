@@ -34,6 +34,8 @@ export const askResearchAi = ({ sessionId, propositionId, messages }) => call('r
   messages: messages.map((m) => ({ role: m.role, text: m.text })),
 });
 
+/** 교사 보조(5-4): action = teacherGradeAssist | teacherChatTagAssist */
+export const askTeacherAi = (action, payload) => call(action, payload);
 /** 증명 연습 AI(5-3): action = practiceStepCheck | practiceCoach | practiceGrade */
 export const askPracticeAi = (action, payload) => call(action, payload);
 

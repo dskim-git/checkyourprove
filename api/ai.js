@@ -16,6 +16,7 @@
 //   sessions/{회차}/aiLogs/{자동} 연구 모드 대화 기록(담당 교사·관리자가 읽음)
 //   practiceAiLogs/{자동}       증명 연습 AI 기록(단계 점검·코치·채점, 관리자가 읽음) — 5-3
 //   advisorLogs/{자동}          모델 상담 챗봇 기록(관리자만, 서버만 씀) — 5-2
+//   teacherAiLogs/{자동}        교사 보조 기록(채점 제안·대화 태그 제안, 관리자가 읽음) — 5-4
 
 import { db, fieldValue, handler, HttpError } from './_lib/server.js';
 import { listModels, AiError } from './_lib/openrouter.js';
@@ -29,6 +30,7 @@ import { requestResearchChat as mockResearchChat } from '../src/services/mockAiS
 import { aiCoach, aiGrade, aiStepCheck } from './_lib/practiceAi.js';
 import { markPass, stepProgress } from './_lib/verified.js';
 import { parseRecommendation } from './_lib/advisor.js';
+import { aiChatTagAssist, aiGradeAssist } from './_lib/teacherAi.js';
 
 const now = () => new Date().toISOString();
 const MAX_TURNS = 40;
@@ -251,6 +253,64 @@ async function practiceAction(action, { token, body }) {
   return { ok: true, result: r, model: usedModel, promptVersion: prompt.version, fallback: out.fallback ?? null, verified };
 }
 
+// ── 교사 보조: 채점 제안·대화 태그 제안 (5-4) ──
+const TEACHER = {
+  teacherGradeAssist: { kind: 'grade-assist', promptId: 'gradeAssist', run: aiGradeAssist },
+  teacherChatTagAssist: { kind: 'chat-tag-assist', promptId: 'chatTagAssist', run: aiChatTagAssist },
+};
+const s200 = (v, max = 200) => String(v ?? '').slice(0, max);
+
+async function teacherAction(action, { token, body }) {
+  if (token.role !== 'admin' && token.role !== 'teacher') throw new HttpError(403, '교사만 쓸 수 있어요.');
+  const spec = TEACHER[action];
+  const problem = getProblem(String(body.propositionId ?? ''));
+  if (!problem?.steps?.length) throw new HttpError(400, '그런 명제가 없어요.');
+  const settings = await aiSettings();
+  const { limits } = settings;
+  let input;
+  if (spec.kind === 'grade-assist') {
+    const proofText = String(body.proofText ?? '');
+    if (!proofText.trim()) throw new HttpError(400, '채점할 글이 없어요.');
+    if (proofText.length > limits.maxChars * 3) throw new HttpError(400, `증명은 ${limits.maxChars * 3}자까지 보낼 수 있어요.`);
+    const rubric = (Array.isArray(body.rubric) ? body.rubric : []).slice(0, 15).map((c) => ({
+      id: s200(c?.id, 40), title: s200(c?.title), desc: s200(c?.desc, 600), max: Math.max(1, Math.min(10, Math.round(Number(c?.max) || 1))),
+      levels: Object.fromEntries(Object.entries(c?.levels ?? {}).slice(0, 11).map(([k, v]) => [s200(k, 4), s200(v, 300)])),
+    })).filter((c) => c.id);
+    if (!rubric.length) throw new HttpError(400, '루브릭이 없어요.');
+    input = { proofText, chosenMethod: s200(body.chosenMethod, 40), rubric, source: body.source === 'ink' ? 'ink' : 'text' };
+  } else {
+    const messages = (Array.isArray(body.messages) ? body.messages : []).slice(0, 80)
+      .filter((m) => m && (m.role === 'student' || m.role === 'ai'))
+      .map((m) => ({ role: m.role, text: s200(m.text, 4000), topic: m.topic ? s200(m.topic, 30) : null, curriculumFlags: (Array.isArray(m.curriculumFlags) ? m.curriculumFlags : []).slice(0, 10).map((f) => s200(f, 60)) }));
+    if (!messages.length) throw new HttpError(400, '대화가 없어요.');
+    const tags = (Array.isArray(body.tags) ? body.tags : []).slice(0, 40)
+      .map((t) => ({ id: s200(t?.id, 60), scope: ['student', 'ai', 'conversation'].includes(t?.scope) ? t.scope : 'student', label: s200(t?.label, 80), desc: s200(t?.desc, 400) }))
+      .filter((t) => t.id);
+    if (!tags.length) throw new HttpError(400, '태그 목록이 없어요.');
+    input = { messages, tags };
+  }
+  await checkBudget(limits);
+  await countUsage(token.uid, 'teacher', limits.teacherPerDay);
+  const { model, fallback } = settings.models.teacher;
+  const prompt = activePrompt(spec.promptId, await promptOverrides());
+  let out;
+  try {
+    out = await spec.run({ problem, input, models: [model, fallback], prompt, maxTokens: Math.max(limits.maxOutputTokens, 3000) });
+  } catch (error) {
+    await db().doc(`aiUsage/${token.uid}`).set({ teacher: fieldValue().increment(-1) }, { merge: true }).catch(() => {});
+    await db().collection('teacherAiLogs').add({ uid: token.uid, at: now(), kind: spec.kind, propositionId: problem.id, error: String(error?.message ?? error).slice(0, 300), requested: [model, fallback], promptVersion: prompt.version });
+    throw toKoreanError(error);
+  }
+  const usedModel = out.answer?.model ?? 'mock';
+  const usage = out.answer?.usage ?? { promptTokens: 0, completionTokens: 0, costUsd: 0 };
+  await db().collection('teacherAiLogs').add({
+    uid: token.uid, at: now(), kind: spec.kind, propositionId: problem.id, model: usedModel, requested: [model, fallback],
+    promptVersion: prompt.version, promptEdited: prompt.edited, fallback: out.fallback ?? null, output: out.answer?.text ?? null, usage,
+  });
+  await addDaily(usage);
+  return { ok: true, result: out.result, model: usedModel, promptVersion: prompt.version, fallback: out.fallback ?? null };
+}
+
 // ── 관리자: 용도별 모델, 한도, 프롬프트 ──
 
 async function history(entry) {
@@ -418,6 +478,7 @@ export default handler(async ({ body, token }) => {
   if (action === 'researchChat') return researchChat({ token, body });
   if (action === 'setClassAiLimits') return setClassAiLimits({ token, body });
   if (PRACTICE[action]) return practiceAction(action, { token, body });
+  if (TEACHER[action]) return teacherAction(action, { token, body });
   const r = await adminAction(action, { token, body });
   if (r) return r;
   throw new HttpError(400, '알 수 없는 요청이에요.');

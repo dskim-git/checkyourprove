@@ -12,7 +12,7 @@ import {
   ACTUAL_METHOD_OPTIONS, COMPLETENESS_OPTIONS, REVISION_OPTIONS, RUBRIC_TOTAL, STUCK_OVERCOME_OPTIONS, TRANSCRIPT_OPTIONS,
 } from '../../data/rubric.js';
 import { buildGradeAssistRequest } from '../../services/aiRequests.js';
-import { requestGradeAssist } from '../../services/mockGradeAssist.js';
+import { requestGradeAssist } from '../../services/teacherAi.js';
 import { PROOF_HELP_MIN } from '../../services/proofHelp.js';
 import { activeRubric, aiGradeOf, clearReadingEdit, currentRater, getGrading, saveAiGrade, saveReadingEdit, saveScore, scoreOf, updateScore } from '../../state/gradingStore.js';
 import { inkStats } from '../../state/inkModel.js';
@@ -215,7 +215,7 @@ export function renderGrade(root, [key]) {
            ${stale ? '<p class="meta">AI로 채점한 뒤 루브릭을 고쳤습니다. 다시 채점해 보세요.</p>' : ''}`
         : canGrade ? '<p class="meta">누르면 AI가 이 증명을 루브릭 기준마다 판단해 점수와 근거를 보여 줍니다. 참고용이며 점수는 직접 골라 주세요. AI를 본 뒤 저장한 점수는 따로 표시됩니다.</p>' : ''}
       ${aiError ? `<p class="field__error" role="alert">${escapeHtml(aiError)}</p>` : ''}
-      ${mockAiNote('프로토타입: 실제 AI가 아니라 예시 규칙으로 판단합니다. 명제의 예시 증명 단계와 핵심 표현에 비추어 보므로, 예시와 아주 다른 방식의 올바른 증명은 낮게 판단할 수 있습니다.')}`;
+      ${mockAiNote('프로토타입: 실제 AI가 아니라 예시 규칙으로 판단합니다. 명제의 예시 증명 단계와 핵심 표현에 비추어 보므로, 예시와 아주 다른 방식의 올바른 증명은 낮게 판단할 수 있습니다.', 'AI(관리자 설정의 교사 보조용 모델)가 루브릭 기준마다 점수와 근거를 제안합니다. 예시 증명과 식 검사기가 찾은 계산 오류도 함께 봅니다. 참고용이며 최종 판단은 선생님이 합니다. 학생 정보는 AI에게 보내지 않습니다.')}`;
 
     const marks = ai ? {
       ...Object.fromEntries(rubric.map((c) => [`c-${c.id}`, { value: ai.criteria[c.id], text: `AI ${ai.criteria[c.id]}점`, reason: ai.reasons[c.id] }])),
@@ -250,8 +250,8 @@ export function renderGrade(root, [key]) {
       saveAiGrade(rater.id, target.key, {
         ...result, total, source: input.source, requestId: request.requestId, model: request.model, promptVersion: request.promptVersion, at: new Date().toISOString(),
       });
-    } catch {
-      aiError = 'AI 채점을 받지 못했습니다. 잠시 뒤 다시 눌러 주세요.';
+    } catch (error) {
+      aiError = error?.message || 'AI 채점을 받지 못했습니다. 잠시 뒤 다시 눌러 주세요.';
     }
     aiPending = false;
     if (root.isConnected) renderAi();

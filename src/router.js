@@ -322,6 +322,12 @@ export function startRouter(root) {
       if (researchReady()) render();
       return;
     }
+    // 서버 모드: 주소로 바로 연(또는 새로 고친) 상세 화면(채점 하나, 대화 하나, 학생별 분석, 면담 등)은
+    // 데이터가 오기 전에 "찾을 수 없음"으로 그려질 수 있다. 그 상태면 데이터가 올 때 다시 그린다.
+    if (isFirebase && root.querySelector('[data-not-found]')) {
+      render();
+      return;
+    }
     if (LIVE_DATA.some((re) => re.test(currentPath()))) refresh();
   });
   render();

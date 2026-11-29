@@ -5,7 +5,7 @@
 
 import { methodOptionLabel, MORE_ACCURATE_OPTIONS, optionLabel } from '../../data/research.js';
 import { buildChatTagAssistRequest } from '../../services/aiRequests.js';
-import { requestChatTagAssist } from '../../services/mockChatTagAssist.js';
+import { requestChatTagAssist } from '../../services/teacherAi.js';
 import { CATEGORY_LABELS } from '../../services/researchGuardrails.js';
 import {
   activeChatTags, chatTagAiOf, chatTagRecord, currentRater, markChatTagged, saveChatTagAi, saveChatTagNote, toggleChatTag,
@@ -72,7 +72,7 @@ export function renderChatTag(root, [key]) {
         ? `<p>${escapeHtml(ai.summary)}</p><p class="meta">제안한 태그는 칩에 "AI" 표시와 근거로 보입니다. 참고용이며, 태그는 직접 골라 주세요.</p>`
         : '<p class="meta">누르면 AI가 대화를 읽고 질문마다, 그리고 대화 전체에 알맞은 태그와 근거를 제안합니다. AI를 본 뒤 붙인 태그는 따로 표시됩니다.</p>'}
       ${aiError ? `<p class="field__error" role="alert">${escapeHtml(aiError)}</p>` : ''}
-      ${mockAiNote('프로토타입: 실제 AI가 아니라 예시 규칙(질문 표현, 가드레일 분류)으로 제안합니다. 교사가 추가한 태그는 제안하지 않습니다.')}
+      ${mockAiNote('프로토타입: 실제 AI가 아니라 예시 규칙(질문 표현, 가드레일 분류)으로 제안합니다. 교사가 추가한 태그는 제안하지 않습니다.', 'AI(관리자 설정의 교사 보조용 모델)가 대화를 읽고 태그와 근거를 제안합니다. 선생님이 추가한 태그도 정의를 보고 제안합니다. 참고용이며 태그는 선생님이 붙입니다.')}
     </section>`;
   }
 
@@ -147,8 +147,8 @@ export function renderChatTag(root, [key]) {
     try {
       const result = await requestChatTagAssist(request);
       saveChatTagAi(rater.id, conv.key, { ...result, requestId: request.requestId, model: request.model, promptVersion: request.promptVersion, at: new Date().toISOString() });
-    } catch {
-      aiError = 'AI 제안을 받지 못했습니다. 잠시 뒤 다시 눌러 주세요.';
+    } catch (error) {
+      aiError = error?.message || 'AI 제안을 받지 못했습니다. 잠시 뒤 다시 눌러 주세요.';
     }
     aiPending = false;
     if (root.isConnected) draw();
