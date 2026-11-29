@@ -1,7 +1,8 @@
 // 내 기록 보기: 증명법별 인증 현황, 최근 활동, AI와 탐구하기 기록
 
 import { isFirebase } from '../state/appMode.js';
-import { METHODS, getMethod } from '../data/methods.js';
+import { getMethod } from '../data/methods.js';
+import { isProblemOpen, openMethods } from '../state/methodAvailability.js';
 import { LEVELS, getLevel } from '../data/levels.js';
 import { getProblem } from '../data/problems/index.js';
 import { RESEARCH_STAGES } from '../data/research.js';
@@ -26,18 +27,21 @@ function attemptStatus(attempt) {
   return { state: 'progress', label: attempt.passedAt ? '다시 푸는 중 (통과 기록 있음)' : '진행 중' };
 }
 
+/** 열려 있는 증명법의 활동만(꺼 둔 수학적 귀납법의 기록은 남아 있지만 보이지 않음) */
+const openAttempts = () => listAttempts().filter((a) => isProblemOpen(a.problemId));
+
 function summary() {
   const { days } = streak();
   return `<ul class="stat-strip" aria-label="나의 학습 현황">
     <li class="stat stat--streak${days > 0 ? ' is-on' : ''}"><span class="stat__icon">${icons.flame}</span><span class="stat__value num">${days}<span class="stat__unit">일</span></span><span class="stat__label">연속 학습</span></li>
     <li class="stat"><span class="stat__icon">${icons.check}</span><span class="stat__value num">${passedCount()}<span class="stat__unit">개</span></span><span class="stat__label">통과한 활동</span></li>
-    <li class="stat"><span class="stat__icon">${icons.records}</span><span class="stat__value num">${listAttempts().length}<span class="stat__unit">개</span></span><span class="stat__label">활동 기록</span></li>
+    <li class="stat"><span class="stat__icon">${icons.records}</span><span class="stat__value num">${openAttempts().length}<span class="stat__unit">개</span></span><span class="stat__label">활동 기록</span></li>
   </ul>`;
 }
 
 export function renderRecords(root) {
   const draw = () => {
-    const certRows = METHODS.map((method) => {
+    const certRows = openMethods().map((method) => {
       const states = levelStates(method.id);
       const certified = states.filter((s) => s.certified).length;
       const tier = tierOf(certified);
@@ -56,7 +60,7 @@ export function renderRecords(root) {
       </li>`;
     }).join('');
 
-    const attempts = listAttempts().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    const attempts = openAttempts().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     const rows = attempts.map((attempt) => {
       const problem = getProblem(attempt.problemId);
       const level = getLevel(attempt.levelId);

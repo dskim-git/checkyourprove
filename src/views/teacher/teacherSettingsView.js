@@ -215,7 +215,7 @@ function practiceForm(classId) {
     <div class="field field--inline"><label class="field__label" for="pr-class">학급</label>
       <select class="field__select" id="pr-class" name="classId">${classes.map((c) => `<option value="${c.id}"${c.id === classId ? ' selected' : ''}>${escapeHtml(c.name)}</option>`).join('')}</select></div>
     <p class="field__help">학급마다 관리자 기본값을 바꿀 수 있습니다. "기본값"을 고르면 관리자가 정한 값을 따릅니다. 이 학급의 세션 코드로 들어온 학생에게 적용됩니다.</p>
-    ${PRACTICE_FIELDS.map((f) => {
+    ${PRACTICE_FIELDS.filter((f) => !f.adminOnly).map((f) => {
       const v = own[f.id];
       if (f.type === 'bool') {
         const sel = v === undefined ? 'default' : v ? 'on' : 'off';
@@ -339,7 +339,7 @@ export function renderTeacherSettings(root, [tabParam]) {
     if (t.matches('[data-practice-form]')) {
       event.preventDefault();
       const patch = {};
-      PRACTICE_FIELDS.forEach((f) => {
+      PRACTICE_FIELDS.filter((f) => !f.adminOnly).forEach((f) => {
         if (f.type === 'bool') {
           const v = t.querySelector(`[name="${f.id}"]:checked`)?.value ?? 'default';
           patch[f.id] = v === 'default' ? null : v === 'on';

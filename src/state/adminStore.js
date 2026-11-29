@@ -46,7 +46,8 @@ export const auditLog = () => (remoteAudit
 const STORAGE_KEY = 'checkyourprove.prototype.admin.v1';
 
 /** 증명 연습 기본값 (관리자가 정하고, 교사는 학급마다 바꿀 수 있다) */
-export const PRACTICE_DEFAULTS = { requiredClears: 2, revealAfterTries: 3, soloPassScore: 80, practiceAi: true, unlockAll: false };
+// induction: 수학적 귀납법 연습 열기(관리자만, 앱 전체, 처음 값 끔 — 2026-11-30 사용자 결정, state/methodAvailability.js)
+export const PRACTICE_DEFAULTS = { requiredClears: 2, revealAfterTries: 3, soloPassScore: 80, practiceAi: true, unlockAll: false, induction: false };
 
 export const PRACTICE_FIELDS = [
   { id: 'requiredClears', label: '활동 단계 인증 기준', help: '한 활동 단계에서 이만큼 명제를 통과하면 인증되고 다음 단계가 열립니다.', type: 'number', min: 1, max: 8, unit: '개' },
@@ -54,6 +55,7 @@ export const PRACTICE_FIELDS = [
   { id: 'soloPassScore', label: '혼자 증명하기 통과 점수', help: 'AI 채점 점수가 이 점수 이상이면 통과입니다.', type: 'number', min: 50, max: 100, unit: '점' },
   { id: 'practiceAi', label: '증명 연습에서 AI 쓰기', help: '끄면 AI 점검·코치·채점을 쓰는 활동(빈 단계 채우기, 단계별로 쌓기, AI 코치와 증명하기, 혼자 증명하기)이 잠깁니다. 연구 기간에 연습 모드 AI를 끌 때 씁니다.', type: 'bool' },
   { id: 'unlockAll', label: '모든 활동 단계 열기', help: '인증하지 않아도 모든 활동을 고를 수 있습니다(시연·수업 진행용).', type: 'bool' },
+  { id: 'induction', adminOnly: true, label: '수학적 귀납법 열기', help: '수학적 귀납법은 2학년 대수 단원이라 처음에는 꺼 둡니다. 끄면 증명 연습의 증명법 선택, 배지, 증명법 한눈에 보기의 설명 카드, 교사 업무판에서 빠지고 모든 학급에 똑같이 적용됩니다. 이미 한 기록은 지우지 않으며 다시 켜면 그대로 보입니다.', type: 'bool' },
 ];
 
 export const NOTICE_AUDIENCES = [

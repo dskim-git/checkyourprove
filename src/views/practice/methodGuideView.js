@@ -1,11 +1,13 @@
 // 증명 연습: 증명법 한눈에 보기 (#/practice/guide) — 직접증명법(연역적 증명, 귀납적 증명: 수학적 귀납법)과
 // 간접증명법(대우를 이용한 증명, 귀류법)을 그림과 움직임으로 설명한다. 외부 라이브러리 없이 HTML·CSS로 그린다.
 // 예시 명제는 연습 명제(data/problems)와 겹치지 않게 골랐다(두 짝수의 합, 2 + 4 + ⋯ + 2n, 3n + 1, 2√2).
+// 수학적 귀납법(그림의 한 줄과 설명 카드)은 관리자가 켰을 때만 보인다(2026-11-30 사용자 결정). 카드 번호는 보이는 카드끼리 매긴다.
 
 import { METHODS } from '../../data/methods.js';
 import { escapeHtml } from '../../ui/dom.js';
 import { icons } from '../../ui/icons.js';
 import { breadcrumb } from '../../ui/components.js';
+import { isMethodOpen } from '../../state/methodAvailability.js';
 
 const DEDUCTIVE = {
   statement: '두 짝수의 합은 짝수이다.',
@@ -45,7 +47,7 @@ function mapHtml() {
     <figcaption id="gd-map-cap" class="gd-map__cap">명제 <strong>"p이면 q이다"</strong>를 어떤 모양으로 증명할까?</figcaption>
     <div class="gd-prop" aria-hidden="true"><span class="gd-chip gd-chip--p">p <small>가정</small></span><span class="gd-arrow">${icons.chevronRight}</span><span class="gd-chip gd-chip--q">q <small>결론</small></span></div>
     <div class="gd-map__branches">
-      <div class="gd-branch gd-branch--direct"><p class="gd-branch__title">직접증명법</p><p class="gd-branch__desc">구조를 <strong>그대로</strong> 두고 p에서 q로</p><ul><li>연역적 증명</li><li>귀납적 증명 (수학적 귀납법)</li></ul></div>
+      <div class="gd-branch gd-branch--direct"><p class="gd-branch__title">직접증명법</p><p class="gd-branch__desc">구조를 <strong>그대로</strong> 두고 p에서 q로</p><ul><li>연역적 증명</li>${isMethodOpen('induction') ? '<li>귀납적 증명 (수학적 귀납법)</li>' : ''}</ul></div>
       <div class="gd-branch gd-branch--indirect"><p class="gd-branch__title">간접증명법</p><p class="gd-branch__desc">구조를 <strong>바꾸어</strong> 증명</p><ul><li>대우를 이용한 증명</li><li>귀류법</li></ul></div>
     </div>
   </figure>`;
@@ -68,7 +70,12 @@ function directPanel() {
       <p><a class="an-link" href="${methodHref('direct')}">${escapeHtml(methodLabel('direct'))} 연습하러 가기</a></p>
     </article>
 
-    <article class="gd-card" aria-labelledby="gd-induction">
+    ${isMethodOpen('induction') ? inductionCard() : ''}
+  </div>`;
+}
+
+function inductionCard() {
+  return `    <article class="gd-card" aria-labelledby="gd-induction">
       <h3 id="gd-induction" class="gd-card__title"><span class="gd-card__num num">2</span>귀납적 증명: 수학적 귀납법</h3>
       <p>자연수 n에 대한 명제가 <strong>모든 자연수</strong>에서 성립함을 두 가지로 보입니다. 도미노와 같아요.</p>
       <ol class="gd-two">
@@ -93,8 +100,7 @@ function directPanel() {
         </div>
       </details>
       <p><a class="an-link" href="${methodHref('induction')}">${escapeHtml(methodLabel('induction'))} 연습하러 가기</a></p>
-    </article>
-  </div>`;
+    </article>`;
 }
 
 function indirectPanel() {
@@ -105,7 +111,7 @@ function indirectPanel() {
     </div>
 
     <article class="gd-card" aria-labelledby="gd-contrapositive">
-      <h3 id="gd-contrapositive" class="gd-card__title"><span class="gd-card__num num">3</span>대우를 이용한 증명</h3>
+      <h3 id="gd-contrapositive" class="gd-card__title"><span class="gd-card__num num">${isMethodOpen('induction') ? 3 : 2}</span>대우를 이용한 증명</h3>
       <p><strong>결론의 부정</strong>(q가 아니다)에서 출발해 <strong>가정의 부정</strong>(p가 아니다)을 이끌어 냅니다. 명제와 그 대우는 참·거짓이 같으므로, 대우가 참이면 원래 명제도 참이에요.</p>
       <div class="cp" data-cp>
         <div class="cp__row">
@@ -127,7 +133,7 @@ function indirectPanel() {
     </article>
 
     <article class="gd-card" aria-labelledby="gd-contradiction">
-      <h3 id="gd-contradiction" class="gd-card__title"><span class="gd-card__num num">4</span>귀류법</h3>
+      <h3 id="gd-contradiction" class="gd-card__title"><span class="gd-card__num num">${isMethodOpen('induction') ? 4 : 3}</span>귀류법</h3>
       <p><strong>결론을 부정</strong>한 뒤 이끌어 내다가, 그것이 <strong>가정이나 이미 알려진 명제와 모순</strong>이 되는 점을 찾아냅니다. 모순이 생기므로 결론의 부정이 틀렸고, 결론이 참이에요.</p>
       <p class="gd-example"><span class="tag">예시</span> 2√2는 무리수이다. <span class="meta">(√2가 무리수임은 알려져 있다)</span></p>
       <div class="clash" data-clash aria-hidden="true">

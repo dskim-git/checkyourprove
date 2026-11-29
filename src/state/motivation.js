@@ -1,7 +1,7 @@
 // 동기 부여 정보: 연속 학습일, 통과 수, 인증 배지, 이어서 할 활동
 // 모두 실제 활동 기록(attemptStore)에서 계산한다. 지어낸 숫자를 보여 주지 않는다.
 
-import { METHODS } from '../data/methods.js';
+import { isProblemOpen, openMethods } from './methodAvailability.js';
 import { LEVELS } from '../data/levels.js';
 import { listAttempts } from './attemptStore.js';
 import { levelStates } from './practiceProgress.js';
@@ -40,12 +40,12 @@ export function streak(now = new Date()) {
 
 /** 한 번이라도 통과한 (활동 단계, 명제) 수 */
 export function passedCount() {
-  return listAttempts().filter((attempt) => attempt.passedAt).length;
+  return listAttempts().filter((attempt) => attempt.passedAt && isProblemOpen(attempt.problemId)).length;
 }
 
 /** 증명법별 인증 배지: [{ method, certified: [levelIndex...], total }] */
 export function badges() {
-  return METHODS.map((method) => {
+  return openMethods().map((method) => {
     const states = levelStates(method.id);
     return {
       method,
@@ -59,6 +59,6 @@ export function badges() {
 /** 가장 최근에 손댄, 아직 끝나지 않은 활동 (없으면 null) */
 export function continueAttempt() {
   return listAttempts()
-    .filter((attempt) => attempt.status === 'in-progress')
+    .filter((attempt) => attempt.status === 'in-progress' && isProblemOpen(attempt.problemId))
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] ?? null;
 }

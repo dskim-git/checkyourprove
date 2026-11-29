@@ -155,7 +155,7 @@
 - `practice/{uid}/attempts/{활동:명제}` = 연습 기록(7절). 본인만 읽고 씀(2026-11-28: 교사 직접 읽기를 막음). 교사는 업무판의 증명 연습 현황에서 `api/session.js` `classPractice`로 담당 학급 학생의 요약(levelId·problemId·method·status·score·passedAt·updatedAt)과 학번·이름만 받고, 연구 번호는 관리자만 받음. 통과·인증의 서버 확인은 5단계.
 - 업무판의 탐구 미제출 학생 보기(2026-11-28): `api/session.js` `sessionRoster`가 회차 담당 교사·관리자에게 그 회차에 들어온 학생·일반인의 uid·학번·이름을 준다(연구 번호는 주지 않음).
 - `users/{uid}.activeSessionId`(본인이 바꿈), `staff/{uid}` = { name, role }(승인된 교사·관리자, 교사가 읽음, 담당 교사 고르기).
-- `settings/admin` = { practice, contact, notices }(로그인한 사람이 읽음, 서버만 씀), `requests/{id}` = 개인정보 요청(본인·관리자가 읽음, 서버만 씀).
+- `settings/admin` = { practice, contact, notices }(로그인한 사람이 읽음, 서버만 씀. `practice.induction`은 수학적 귀납법 열기: 관리자만, 앱 전체, 없으면 끔), `requests/{id}` = 개인정보 요청(본인·관리자가 읽음, 서버만 씀).
 
 반 자동 배정(2026-11-28): `classes`에 { kind: 'homeroom'|'other', year, grade, classNo, classKey, currentSessionId }, `classKeys/{학년도-학년-반}` = { classId }(서버만), `users`에 { classKey(가입 정보에서), classId(배정된 반) }, 세션에 `isCurrent`(반의 진행 회차). 학번은 다섯 자리(학년·반·번호)만 받는다.
 

@@ -688,7 +688,7 @@ export function renderAdminPractice(root) {
             : `<div class="field"><label class="field__label" for="pd-${f.id}">${escapeHtml(f.label)}</label><p class="field__help" id="pd-${f.id}-help">${escapeHtml(f.help)}</p>
               <span class="iv-criteria__input"><input type="number" class="field__input" id="pd-${f.id}" name="${f.id}" min="${f.min}" max="${f.max}" value="${p[f.id]}" aria-describedby="pd-${f.id}-help" inputmode="numeric"><span class="meta">${escapeHtml(f.unit)}</span></span></div>`)).join('')}
         </form>
-        <p class="meta">교사는 "교사 설정 > 증명 연습"에서 학급마다 바꿀 수 있습니다. 학급에 속하지 않은 일반인은 이 기본값을 씁니다.</p>
+        <p class="meta">교사는 "교사 설정 > 증명 연습"에서 학급마다 바꿀 수 있습니다(수학적 귀납법 열기는 관리자만). 학급에 속하지 않은 일반인은 이 기본값을 씁니다.</p>
         <p class="save-status" role="status" data-admin-status>${escapeHtml(status)}</p>
       </section>
     </div>`;

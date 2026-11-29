@@ -70,6 +70,8 @@ import { dismissNotice, getPrefs } from './state/prefsStore.js';
 import { renderMethodGuide } from './views/practice/methodGuideView.js';
 import { renderDemoData } from './views/demoDataView.js';
 import { renderNotFound } from './ui/components.js';
+import { isMethodOpen, openMethods } from './state/methodAvailability.js';
+import { getMethod } from './data/methods.js';
 import { escapeHtml } from './ui/dom.js';
 
 const ID = '([\\w-]+)';
@@ -133,6 +135,18 @@ function currentPath() {
 }
 
 /** 역할에 맞지 않는 화면이면 막는 글 (서버 연결 뒤에는 보안 규칙이 실제로 막는다) */
+/** 관리자가 열지 않은 증명법(수학적 귀납법, 2026-11-30)의 연습 주소는 막는다 */
+function closedMethodBlock(path) {
+  const id = path.match(/^\/practice\/([^/]+)/)?.[1];
+  if (!id || !getMethod(id) || isMethodOpen(id)) return null;
+  return `<div class="page" data-method-closed>
+    <h1>지금은 열려 있지 않은 증명법이에요</h1>
+    <div class="notice notice--lock" role="note"><div class="notice__body"><p class="notice__title">${escapeHtml(getMethod(id).label)} 연습은 지금 쓸 수 없어요.</p>
+      <p>선생님이 열어 주시면 여기에서 연습할 수 있어요.</p></div></div>
+    <p><a class="button button--secondary" href="#/practice">증명법 고르기로</a></p>
+  </div>`;
+}
+
 function roleBlock(route) {
   if (!route.role) return null;
   const u = currentUser();
@@ -213,12 +227,17 @@ const LOADING = { section: 'student', tab: 'research', title: 'AI와 탐구하�
   root.innerHTML = '<div class="page"><p class="meta" role="status">탐구 기록을 불러오는 중…</p></div>';
 } };
 
+// 열린 증명법이 바뀌면 다시 그릴 고르는 화면(증명법·활동 단계·명제 선택, 한눈에 보기). 활동 화면은 쓰던 글을 지키려고 다시 그리지 않는다.
+const PRACTICE_PICK = /^\/practice(?:\/[^/]+){0,2}$/;
+const methodSig = () => openMethods().map((m) => m.id).join('|');
+
 let waitingForData = false;
 
 export function startRouter(root) {
   let cleanup = null;
   let firstRender = true;
   let shownSig = userSig(currentUser());
+  let shownMethods = methodSig();
 
   // refresh: 서버 값이 바뀌어 같은 화면을 다시 그릴 때(맨 위로 올리지 않고, 초점을 있던 칸에 돌려준다)
   const render = ({ refresh = false } = {}) => {
@@ -228,6 +247,7 @@ export function startRouter(root) {
 
     const path = currentPath();
     shownSig = userSig(currentUser());
+    shownMethods = methodSig();
     let params = [];
     const found = ROUTES.find((candidate) => {
       const match = path.match(candidate.pattern);
@@ -241,7 +261,7 @@ export function startRouter(root) {
 
     root.innerHTML = '';
     try {
-      const blocked = route ? roleBlock(route) : null;
+      const blocked = route ? roleBlock(route) ?? (route === found ? closedMethodBlock(path) : null) : null;
       if (blocked) {
         root.innerHTML = blocked;
       } else if (route) {
@@ -326,6 +346,11 @@ export function startRouter(root) {
     // 데이터가 오기 전에 "찾을 수 없음"으로 그려질 수 있다. 그 상태면 데이터가 올 때 다시 그린다.
     if (isFirebase && root.querySelector('[data-not-found]')) {
       render();
+      return;
+    }
+    // 관리자가 증명법을 열거나 닫았을 때(서버 설정이 늦게 온 경우도): 막힌 화면이 열렸거나 고르는 화면이면 다시 그린다
+    if (methodSig() !== shownMethods && (root.querySelector('[data-method-closed]') || PRACTICE_PICK.test(currentPath()))) {
+      render({ refresh: true });
       return;
     }
     if (LIVE_DATA.some((re) => re.test(currentPath()))) refresh();

@@ -197,6 +197,8 @@ async function practiceAction(action, { token, body }) {
     user.classId ? db().doc(`classes/${user.classId}`).get() : null,
   ]);
   const classData = klass?.data() ?? null;
+  // 수학적 귀납법은 관리자가 켰을 때만(앱 전체, 2026-11-30)
+  if (problem.method === 'induction' && adminDoc.data()?.practice?.induction !== true) throw new HttpError(403, '지금은 수학적 귀납법 연습이 열려 있지 않아요.');
   const practiceAi = classData?.practice?.practiceAi ?? adminDoc.data()?.practice?.practiceAi ?? true;
   if (practiceAi === false) throw new HttpError(403, '지금은 증명 연습의 AI가 꺼져 있어요. 선생님께 여쭤보세요.');
   const settings = await aiSettings();

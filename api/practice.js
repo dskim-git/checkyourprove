@@ -15,6 +15,10 @@ export default handler(async ({ body, token }) => {
   const items = (Array.isArray(body.items) ? body.items : []).slice(0, 60)
     .map((x) => ({ levelId: String(x?.levelId ?? ''), problemId: String(x?.problemId ?? '') }))
     .filter((x) => ANSWER_LEVELS.includes(x.levelId) && getProblem(x.problemId));
+  // 수학적 귀납법은 관리자가 켰을 때만 확인한다(꺼져 있으면 답하지 않고 남겨 두었다가 켠 뒤 다시 요청될 때 확인, 2026-11-30)
+  const inductionOpen = items.some((x) => getProblem(x.problemId).method === 'induction')
+    ? (await db().doc('settings/admin').get()).data()?.practice?.induction === true : true;
+  if (!inductionOpen) items.splice(0, items.length, ...items.filter((x) => getProblem(x.problemId).method !== 'induction'));
   const have = (await readVerified(token.uid)).passes ?? {};
   const verified = [];
   const refused = [];

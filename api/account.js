@@ -431,7 +431,7 @@ async function adminAction(action, { token, body }) {
       // 연습 기본값·문의처 (공지는 addNotice/removeNotice)
       const section = String(body.section);
       const KEYS = {
-        practice: { requiredClears: 'number', revealAfterTries: 'number', soloPassScore: 'number', practiceAi: 'boolean', unlockAll: 'boolean' },
+        practice: { requiredClears: 'number', revealAfterTries: 'number', soloPassScore: 'number', practiceAi: 'boolean', unlockAll: 'boolean', induction: 'boolean' },
         contact: { name: 'string', email: 'string', note: 'string' },
       }[section];
       if (!KEYS) throw new HttpError(400, '알 수 없는 설정이에요.');

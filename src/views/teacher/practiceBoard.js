@@ -10,7 +10,8 @@ import { currentUser, isAdmin } from '../../state/accountStore.js';
 import { activeSession, fetchClassPractice, getSessions } from '../../state/sessionStore.js';
 import { practiceSettings } from '../../state/practiceSettings.js';
 import { practiceSummary } from '../../state/practiceProgress.js';
-import { METHODS, getMethod } from '../../data/methods.js';
+import { getMethod } from '../../data/methods.js';
+import { openMethods } from '../../state/methodAvailability.js';
 import { LEVELS, getLevel } from '../../data/levels.js';
 import { getProblem } from '../../data/problems/index.js';
 import { SAMPLE_ACTIVITY } from '../../data/sampleRecords.js';
@@ -70,6 +71,7 @@ function noCell(row, i, admin) {
 }
 
 function tableHtml(rows, admin) {
+  const METHODS = openMethods();
   const head = METHODS.map((m) => `<th scope="col">${escapeHtml(m.shortLabel)}</th>`).join('');
   const body = rows.map((row, i) => `<tr>
       ${noCell(row, i, admin)}

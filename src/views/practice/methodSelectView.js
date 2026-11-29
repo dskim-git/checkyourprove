@@ -1,6 +1,6 @@
 // 증명 연습 1: 증명법 선택
 
-import { METHODS } from '../../data/methods.js';
+import { openMethods } from '../../state/methodAvailability.js';
 import { LEVELS } from '../../data/levels.js';
 import { problemsByMethod } from '../../data/problems/index.js';
 import { levelStates } from '../../state/practiceProgress.js';
@@ -13,7 +13,7 @@ import { tierOf } from '../../data/badges.js';
 
 
 export function renderMethodSelect(root) {
-  const tiles = METHODS.map((method, index) => {
+  const tiles = openMethods().map((method, index) => {
     const states = levelStates(method.id);
     const certified = states.filter((s) => s.certified).length;
     const next = states.find((s) => s.unlocked && !s.certified);

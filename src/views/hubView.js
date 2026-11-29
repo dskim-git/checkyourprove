@@ -1,7 +1,8 @@
 // 학생 홈: 오늘의 기록(연속 학습일·통과·인증) → 이어서 하기 → 증명 연습하기 / AI와 탐구하기 / 내 기록 보기
 
 import { currentUser, displayName } from '../state/accountStore.js';
-import { METHODS, getMethod } from '../data/methods.js';
+import { getMethod } from '../data/methods.js';
+import { openMethods } from '../state/methodAvailability.js';
 import { LEVELS, getLevel } from '../data/levels.js';
 import { getProblem } from '../data/problems/index.js';
 import { getClassroom } from '../state/classroomStore.js';
@@ -17,6 +18,7 @@ import { icons } from '../ui/icons.js';
 
 function statStrip() {
   const { days, today } = streak();
+  const METHODS = openMethods();
   const certified = METHODS.reduce((sum, method) => sum + certifiedLevelCount(method.id), 0);
   const totalLevels = METHODS.length * LEVELS.length;
   const streakNote = days === 0 ? '오늘 시작해 보세요' : today ? '오늘도 했어요' : '오늘 하면 이어져요';
