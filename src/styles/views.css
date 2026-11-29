@@ -617,6 +617,7 @@ p.proof-steps__text { display: block; }
 .stack__item.is-assisted { background: var(--color-paper-2); }
 .stack__num { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--color-mint); font-size: var(--text-sm); font-weight: var(--display-weight); }
 .stack__item.is-assisted .stack__num { background: var(--color-paper-3); }
+.stack__num.is-range { width: auto; min-width: 28px; padding-inline: var(--space-xs); border-radius: var(--radius-pill); }
 .stack__mark { grid-column: 2; display: inline-flex; align-items: center; gap: var(--space-3xs); font-size: var(--text-xs); color: var(--color-mint-deep); }
 .stack__item.is-assisted .stack__mark { color: var(--color-muted); }
 .current-step { display: grid; gap: var(--space-sm); }

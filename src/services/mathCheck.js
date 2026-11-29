@@ -173,7 +173,12 @@ function equationChains(text) {
     // 줄이 "="로 시작하면 바로 앞 등식에 이어 쓴 것(줄바꿈 전개)
     if (seg.startsWith('=') && chains.length && /^[\s\n]*$/.test(t.slice(lastEnd, at))) {
       chains.at(-1).parts.push(...seg.slice(1).split('='));
-    } else chains.push({ parts: seg.split('='), at });
+    } else {
+      // "(우변) = 1² = 2"처럼 한글 괄호를 지워 "="로 시작하면 앞의 빈 변을 뺀다
+      const parts = seg.split('=');
+      if (!parts[0].trim()) parts.shift();
+      chains.push({ parts, at });
+    }
     lastEnd = m.index + m[0].length;
   }
   return chains.map(trimChain).filter((c) => c.parts.length >= 2 && c.parts.every((p) => p.trim()));
@@ -332,7 +337,11 @@ export function checkMath(text, { previous = [] } = {}) {
       const diff = add(L, R, -1);
       if (!diff.size) continue;
       const vl = varsOf(L);
-      if (!vl.size || !sameSet(vl, varsOf(R))) continue; // 문자가 다르면 관계식(조건)일 수 있어 보지 않는다
+      // 숫자끼리의 등식은 한쪽에 계산(+, -, ×, ÷, 거듭제곱, 괄호)이 있을 때만 본다("1² = 2"는 보고, 귀류법의 "0 = 1"은 보지 않는다)
+      const computed = /[-+*/^()]/.test(normalize(parts[k]).trim().replace(/^-/, '')) || /[-+*/^()]/.test(normalize(parts[k + 1]).trim().replace(/^-/, ''));
+      if (!vl.size && !varsOf(R).size) {
+        if (!computed) continue;
+      } else if (!vl.size || !sameSet(vl, varsOf(R))) continue; // 문자가 다르면 관계식(조건)일 수 있어 보지 않는다
       const lRaw = parts[k].trim();
       const rRaw = parts[k + 1].trim();
       const shownL = formatPoly(L);

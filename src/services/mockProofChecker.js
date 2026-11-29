@@ -155,6 +155,11 @@ export async function requestStepCheck(request) {
     };
   }
 
+  // 학생마다 단계를 나누는 방법이 다르다(2026-11-29 사용자 요청): 이 글이 뒤 단계까지 담았으면 그만큼 한꺼번에 넘어간다.
+  // 규칙 점검은 보수적으로 센다: 서로 다른 문장마다 한 단계씩 '충분'(pass)하게 맞아야 한다.
+  // (비슷한 꼴의 단계, 예를 들어 (i)·(ii) 경우를 한 문장으로 둘 다 넘기지 않게. 실제 AI는 내용으로 센다)
+  const covers = analysis.verdict === 'fail' ? 1 : countCovered(own.sentences, problem.steps, stepIndex);
+
   const messages = {
     pass: '좋아요! 이 단계에 필요한 내용이 잘 드러나 있어요.',
     partial: '방향이 맞아요. 이 단계는 통과로 인정할게요. 아래 내용을 더하면 더 탄탄한 증명이 됩니다.',
@@ -163,11 +168,40 @@ export async function requestStepCheck(request) {
   return {
     verdict: analysis.verdict,
     passed: analysis.verdict !== 'fail',
-    message: messages[analysis.verdict],
+    message: analysis.verdict !== 'fail' && covers > 1 ? coversMessage(stepIndex, covers, problem.steps.length) : messages[analysis.verdict],
     good: goodPoints(analysis),
     fixes,
     how: analysis.verdict === 'pass' ? '' : step.hint,
+    covers,
   };
+}
+
+/** 문장들이 stepIndex부터 몇 개의 예시 단계를 차례로 담았는지(문장 하나는 한 단계에만 쓴다) */
+function countCovered(sentences, steps, stepIndex) {
+  if (sentences.length < 2) return 1;
+  const used = new Set();
+  // 이 단계에 가장 잘 맞는 문장
+  const first = sentences.map((s, i) => ({ i, a: analyzeStep(s, steps[stepIndex]) })).filter((x) => x.a.verdict !== 'fail')
+    .sort((x, y) => y.a.score - x.a.score || y.a.sim - x.a.sim)[0];
+  if (!first) return 1;
+  used.add(first.i);
+  let covers = 1;
+  while (stepIndex + covers < steps.length) {
+    const step = steps[stepIndex + covers];
+    const hit = sentences.findIndex((s, i) => !used.has(i) && i > Math.max(...used) && analyzeStep(s, step).verdict === 'pass');
+    if (hit < 0) break;
+    used.add(hit);
+    covers += 1;
+  }
+  return covers;
+}
+
+/** 여러 단계를 한꺼번에 담았을 때의 말 */
+export function coversMessage(stepIndex, covers, total) {
+  const end = stepIndex + covers;
+  return end >= total
+    ? `좋아요! ${stepIndex + 1}~${end}번째 단계를 한꺼번에 담아 증명을 끝까지 썼어요.`
+    : `좋아요! ${stepIndex + 1}~${end}번째 단계를 한꺼번에 담았어요. ${end + 1}번째 단계부터 이어서 써 보세요.`;
 }
 
 // 증명 전체 검토에서 문장 하나가 근거로 쓰일 수 있는 최대 단계 수

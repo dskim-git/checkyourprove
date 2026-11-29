@@ -9,7 +9,7 @@ import { renderPrompt } from './prompts.js';
 import { getMethod } from '../../src/data/methods.js';
 import { fullProofText, stepText } from '../../src/data/proofModel.js';
 import { checkMath, issueLine } from '../../src/services/mathCheck.js';
-import { attachMathIssues, requestCoachReview, requestGrade, requestStepCheck } from '../../src/services/mockProofChecker.js';
+import { attachMathIssues, coversMessage, requestCoachReview, requestGrade, requestStepCheck } from '../../src/services/mockProofChecker.js';
 
 const findings = (issues) => (issues.length ? issues.map((i, n) => `${n + 1}) ${issueLine(i)}`).join(' ') : '없음');
 const flowsOf = (problem) => problem.steps.map((s, i) => `${i + 1}. ${s.hint}`).join(' / ');
@@ -30,8 +30,19 @@ export function parseJson(text) {
 const str = (v, max = 600) => String(v ?? '').trim().slice(0, max);
 
 async function ask({ models, system, user, maxTokens }) {
-  const answer = await complete({ models, maxTokens, temperature: 0.2, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] });
-  return answer ? { ...answer, json: parseJson(answer.text) } : null;
+  const messages = [{ role: 'system', content: system }, { role: 'user', content: user }];
+  const answer = await complete({ models, maxTokens, temperature: 0.2, messages });
+  if (!answer) return null;
+  const json = parseJson(answer.text);
+  if (json) return { ...answer, json };
+  // JSON 꼴이 아니면 한 번 더(그래도 안 되면 부르는 쪽이 규칙 점검을 쓴다)
+  const again = await complete({ models, maxTokens, temperature: 0, messages: [...messages, { role: 'assistant', content: answer.text }, { role: 'user', content: '방금 답을 지시한 JSON 한 개로만 다시 써 주세요. 다른 글은 쓰지 마세요.' }] }).catch(() => null);
+  const usage = {
+    promptTokens: (answer.usage.promptTokens ?? 0) + (again?.usage.promptTokens ?? 0),
+    completionTokens: (answer.usage.completionTokens ?? 0) + (again?.usage.completionTokens ?? 0),
+    costUsd: (answer.usage.costUsd ?? 0) + (again?.usage.costUsd ?? 0),
+  };
+  return { ...(again ?? answer), usage, json: again ? parseJson(again.text) : null, retriedJson: true };
 }
 
 const STEP_MESSAGES = {
@@ -47,7 +58,9 @@ export async function aiStepCheck({ problem, input, models, prompt, maxTokens })
   const math = checkMath(studentStep, { previous: previousSteps });
   const system = renderPrompt(prompt.template, {
     statement: problem.statement, method: methodLabel(problem), stepNumber: stepIndex + 1, stepGoal: step.hint,
-    exampleStep: stepText(step), previous: previousSteps.length ? previousSteps.map((t, i) => `${i + 1}) ${t}`).join(' ') : '(없음, 첫 단계)',
+    exampleStep: stepText(step),
+    remaining: problem.steps.slice(stepIndex).map((s, k) => `${stepIndex + k + 1}번째: ${stepText(s)}`).join(' / '),
+    previous: previousSteps.length ? previousSteps.map((t, i) => `${i + 1}) ${t}`).join(' ') : '(없음, 첫 단계)',
     tries, mathFindings: findings(math.issues),
   });
   const answer = await ask({ models, system, user: `학생이 쓴 ${stepIndex + 1}번째 단계:\n${studentStep}`, maxTokens });
@@ -56,16 +69,20 @@ export async function aiStepCheck({ problem, input, models, prompt, maxTokens })
     return { result: await requestStepCheck({ input: { ...input, propositionId: problem.id } }), answer, fallback: 'rules' };
   }
   const verdict = math.issues.length ? 'fail' : j.verdict;
+  // 이 글이 담은 예시 단계 수(학생마다 단계를 나누는 방법이 다르다). 틀린 곳이 있으면 쌓지 않으므로 1
+  const left = problem.steps.length - stepIndex;
+  const covers = verdict === 'fail' ? 1 : Math.max(1, Math.min(left, Math.round(Number(j.covers) || 1)));
   const fixes = [...math.issues.map(issueLine), ...(str(j.fix) && verdict !== 'pass' ? [str(j.fix)] : [])];
   return {
     answer,
     result: {
       verdict,
       passed: verdict !== 'fail',
-      message: math.issues.length ? '식이나 정의에 바로잡을 곳이 있어요. 아래를 보고 고쳐 보세요.' : STEP_MESSAGES[verdict],
+      message: math.issues.length ? '식이나 정의에 바로잡을 곳이 있어요. 아래를 보고 고쳐 보세요.' : covers > 1 ? coversMessage(stepIndex, covers, problem.steps.length) : STEP_MESSAGES[verdict],
       good: str(j.good) ? [str(j.good)] : [],
       fixes,
       how: verdict === 'pass' ? '' : (str(j.hint) || step.hint),
+      covers,
       ...(math.issues.length ? { mathIssues: math.issues.map((i) => i.kind) } : {}),
     },
   };

@@ -181,7 +181,7 @@
 - `sessions/{id}.aiModels` = { research: {model, fallback}, fixedAt }(회차를 만들 때, 브라우저는 못 바꿈), `classes/{id}.aiLimits` = { researchPerDay, practicePerDay }(담당 교사가 서버 함수로).
 - `sessions/{id}/aiLogs/{자동}` = { uid, propositionId, at, mode, stage, model, requested, usedFallback, promptId, promptVersion, promptEdited, guardrail, input(대화), output, usage(토큰·비용), curriculumFlags, retried } 또는 { …, error }. 서버만 쓰고 담당 교사·관리자가 읽음.
 - 학생 기록의 AI 답 메시지에 { model, usedFallback, promptVersion, requestId(= aiLogs id) }.
-- 5-3a(2026-11-29): `practiceAiLogs/{자동}` = { uid, at, kind('step-check'|'coach'|'grade'), propositionId, levelId, model, requested, usedFallback, promptVersion, promptEdited, fallback('rules'|null), input(단계·앞 단계 또는 증명), output(AI 원문), verdict, score, mathIssues(식 검사기: 'calc'|'parity'), usage } 또는 { …, error }. 서버만 쓰고 관리자가 읽음. 연습 기록(attempt.requestLog)에도 실제 모델·프롬프트 버전이 남는다.
+- 5-3a(2026-11-29): `practiceAiLogs/{자동}` = { uid, at, kind('step-check'|'coach'|'grade'), propositionId, levelId, model, requested, usedFallback, promptVersion, promptEdited, fallback('rules'|null), input(단계·앞 단계 또는 증명), output(AI 원문), verdict, score, mathIssues(식 검사기: 'calc'|'parity'), usage } 또는 { …, error }. 서버만 쓰고 관리자가 읽음. 연습 기록(attempt.requestLog)에도 실제 모델·프롬프트 버전이 남는다. 한 단계씩 증명하기의 쌓인 단계(`data.done[]`)에 `covers`(그 글이 담은 예시 단계 수, 없으면 1).
 
 아래는 처음 초안입니다(4단계에서 위와 같이 확정).
 
