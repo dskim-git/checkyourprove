@@ -15,6 +15,9 @@ import { escapeHtml, formatDateTime } from '../ui/dom.js';
 import { icons } from '../ui/icons.js';
 import { breadcrumb } from '../ui/components.js';
 import { levelMeter, practiceHref, statusBadge } from './practice/practiceParts.js';
+import { methodBadge, tierPips } from '../ui/badges.js';
+import { MAX_TIER, tierOf } from '../data/badges.js';
+
 
 function attemptStatus(attempt) {
   const score = attempt.score != null ? ` ${attempt.score}점` : '';
@@ -37,10 +40,16 @@ export function renderRecords(root) {
     const certRows = METHODS.map((method) => {
       const states = levelStates(method.id);
       const certified = states.filter((s) => s.certified).length;
+      const tier = tierOf(certified);
+      const next = certified < MAX_TIER ? tierOf(certified + 1) : null;
       return `<li class="cert-row">
-        <div class="cert-row__main">
-          <p class="cert-row__title">${escapeHtml(method.label)}</p>
-          <p class="cert-row__count num">인증 ${certified} / ${LEVELS.length}</p>
+        <div class="cert-row__main cert-row__main--badge">
+          ${methodBadge(method.id, certified, { size: 'md' })}
+          <div>
+            <p class="cert-row__title">${escapeHtml(method.label)}</p>
+            <p class="cert-row__count">${certified ? `<strong>${escapeHtml(tier.name)} 배지</strong>` : '아직 배지 없음'} · 인증 <span class="num">${certified} / ${LEVELS.length}</span></p>
+            <p class="cert-row__count">${next ? `다음: ${escapeHtml(next.name)}` : '모든 등급 달성!'}</p>
+          </div>
         </div>
         ${levelMeter(states)}
         <a class="button button--secondary button--small" href="${practiceHref(method.id)}">연습하기<span class="visually-hidden">: ${escapeHtml(method.label)}</span></a>

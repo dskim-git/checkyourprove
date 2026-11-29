@@ -1700,3 +1700,80 @@ body[data-view='landing'] .app-main { padding-bottom: var(--space-xl); }
 .resp-option__count { font-size: var(--text-sm); color: var(--color-ink-2); }
 .resp-option__who p, .pace-responses details p { margin: var(--space-2xs) 0 0; display: flex; flex-wrap: wrap; gap: var(--space-3xs); }
 .resp-reflections { display: grid; gap: var(--space-xs); margin: 0; padding: 0; list-style: none; }
+
+/* ── 증명법 배지(2026-11-29): ui/badges.js. 등급 색은 tokens.css의 --tier-* ── */
+.badge { display: block; flex: none; overflow: visible; }
+.badge--xs { width: 28px; height: 28px; }
+.badge--sm { width: 44px; height: 44px; }
+.badge--md { width: 72px; height: 72px; }
+.badge--lg { width: 120px; height: 120px; }
+.badge__body { fill: var(--b-fill); stroke: var(--b-rim); stroke-width: 4; stroke-linejoin: round; }
+.badge__inner { fill: none; stroke: var(--b-shine); stroke-width: 2; opacity: 0.9; }
+.badge__line { fill: none; stroke: var(--b-ink); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+.badge__solid { fill: var(--b-ink); }
+.badge__glyph { fill: var(--b-ink); font-family: var(--font-display); font-size: 24px; font-weight: 800; }
+.badge__pip { fill: var(--b-fill); }
+.badge__spark { fill: var(--b-shine); }
+.badge__ray { stroke: var(--tier-7-ray); stroke-width: 4; stroke-linecap: round; }
+.badge.is-empty .badge__body { stroke-dasharray: 6 5; stroke-width: 3; }
+.badge.is-empty .badge__inner { display: none; }
+.badge.is-empty .badge__emblem { opacity: 0.55; }
+.badge--t0 { --b-fill: var(--tier-0-fill); --b-rim: var(--tier-0-rim); --b-ink: var(--tier-0-ink); --b-shine: transparent; }
+.badge--t1 { --b-fill: var(--tier-1-fill); --b-rim: var(--tier-1-rim); --b-ink: var(--tier-1-ink); --b-shine: var(--tier-1-shine); }
+.badge--t2 { --b-fill: var(--tier-2-fill); --b-rim: var(--tier-2-rim); --b-ink: var(--tier-2-ink); --b-shine: var(--tier-2-shine); }
+.badge--t3 { --b-fill: var(--tier-3-fill); --b-rim: var(--tier-3-rim); --b-ink: var(--tier-3-ink); --b-shine: var(--tier-3-shine); }
+.badge--t4 { --b-fill: var(--tier-4-fill); --b-rim: var(--tier-4-rim); --b-ink: var(--tier-4-ink); --b-shine: var(--tier-4-shine); }
+.badge--t5 { --b-fill: var(--tier-5-fill); --b-rim: var(--tier-5-rim); --b-ink: var(--tier-5-ink); --b-shine: var(--tier-5-shine); }
+.badge--t6 { --b-fill: var(--tier-6-fill); --b-rim: var(--tier-6-rim); --b-ink: var(--tier-6-ink); --b-shine: var(--tier-6-shine); }
+.badge--t7 { --b-fill: var(--tier-7-fill); --b-rim: var(--tier-7-rim); --b-ink: var(--tier-7-ink); --b-shine: var(--tier-7-shine); }
+.badge--t7 .badge__rays { transform-origin: 50px 50px; animation: badge-spin 18s linear infinite; }
+@keyframes badge-spin { to { rotate: 360deg; } }
+
+/* 등급 일곱 칸 */
+.tier-pips { display: inline-flex; gap: var(--space-2xs); align-items: center; }
+.tier-pip { width: 10px; height: 10px; border-radius: 50%; background: var(--color-paper-3); box-shadow: inset 0 0 0 1px var(--color-rule); }
+.tier-pip.is-on { background: var(--b-fill); box-shadow: inset 0 0 0 1.5px var(--b-rim); }
+
+/* 증명법 카드: 왼쪽에 배지 */
+.method-card__badge { display: flex; align-items: center; gap: var(--space-sm); }
+.method-card__tier { display: block; font-size: var(--text-xs); color: var(--color-muted); }
+.method-card__tier strong { color: var(--color-ink); font-size: var(--text-sm); }
+
+/* 활동 단계 화면 머리: 큰 배지와 등급 사다리 */
+.badge-head { display: flex; align-items: center; gap: var(--space-md); padding: var(--space-md); border-radius: var(--radius-card); background: var(--color-card); box-shadow: var(--shadow-card); }
+.badge-head__text { display: grid; gap: var(--space-2xs); min-width: 0; }
+.badge-head__tier { font-size: var(--text-xl); font-weight: var(--display-weight); }
+.badge-head__next { font-size: var(--text-sm); color: var(--color-ink-2); }
+.badge-ladder { display: flex; flex-wrap: wrap; gap: var(--space-2xs) var(--space-xs); margin: 0; padding: 0; list-style: none; }
+.badge-ladder li { display: inline-flex; align-items: center; gap: var(--space-2xs); font-size: var(--text-xs); color: var(--color-muted); }
+.badge-ladder li.is-on { color: var(--color-ink); font-weight: var(--display-weight); }
+.badge-ladder li.is-now { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.25em; }
+
+/* 단계 길·칸: 인증한 단계는 그 단계의 등급 색 */
+.path-node.is-certified.badge--t1, .path-node.is-certified.badge--t2, .path-node.is-certified.badge--t3, .path-node.is-certified.badge--t4,
+.path-node.is-certified.badge--t5, .path-node.is-certified.badge--t6, .path-node.is-certified.badge--t7 { --dot: var(--b-fill); --dot-edge: var(--b-rim); }
+.path-node.is-certified .path-node__dot { color: var(--b-ink); }
+.level-meter__cell.is-certified[class*="badge--t"] { background: var(--b-fill); color: var(--b-ink); box-shadow: inset 0 0 0 1.5px var(--b-rim); }
+
+/* 배지 진열장(내 기록, 홈) */
+.badge-shelf { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-sm); margin: 0; padding: 0; list-style: none; }
+@media (min-width: 720px) { .badge-shelf { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.badge-card { display: grid; justify-items: center; gap: var(--space-xs); padding: var(--space-md) var(--space-sm); border-radius: var(--radius-card); background: var(--color-card); box-shadow: var(--shadow-card); text-align: center; color: inherit; text-decoration: none; }
+a.badge-card:hover { translate: 0 -2px; }
+a.badge-card:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.badge-card__method { font-weight: var(--display-weight); font-size: var(--text-sm); }
+.badge-card__tier { font-size: var(--text-xs); color: var(--color-muted); }
+.badge-card__next { font-size: var(--text-xs); color: var(--color-ink-2); }
+.badge-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); text-decoration: none; color: inherit; }
+.badge-row:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 4px; border-radius: var(--radius-stock); }
+
+/* 인증할 때: 배지가 한 등급 오름 */
+.medal--badge .badge { animation: badge-pop 700ms var(--ease-spring, var(--ease-out)) 300ms both; }
+@keyframes badge-pop { 0% { scale: 0.4; rotate: -18deg; opacity: 0; } 70% { scale: 1.12; rotate: 4deg; opacity: 1; } 100% { scale: 1; rotate: 0deg; } }
+@media (prefers-reduced-motion: reduce) { .badge--t7 .badge__rays, .medal--badge .badge { animation: none; } }
+.method-card__top::before { content: none; }
+.method-card__name { display: grid; gap: var(--space-3xs); min-width: 0; }
+.cert-row__main--badge { justify-content: flex-start; align-items: center; gap: var(--space-md); }
+.hub-badges { margin-top: calc(var(--space-sm) * -1); padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-stock); }
+.hub-badges__label { font-size: var(--text-sm); color: var(--color-accent-2); text-decoration: underline; text-underline-offset: 0.2em; }
+.medal--badge { grid-template-columns: auto minmax(0, 1fr); }

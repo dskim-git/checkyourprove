@@ -7,6 +7,9 @@ import { getProblem } from '../data/problems/index.js';
 import { getClassroom } from '../state/classroomStore.js';
 import { listAttempts } from '../state/attemptStore.js';
 import { certifiedLevelCount } from '../state/practiceProgress.js';
+import { methodBadge } from '../ui/badges.js';
+import { tierOf } from '../data/badges.js';
+
 import { continueAttempt, passedCount, streak } from '../state/motivation.js';
 import { escapeHtml } from '../ui/dom.js';
 import { researchSummary } from './research/researchHomeView.js';
@@ -33,7 +36,11 @@ function statStrip() {
       <span class="stat__value num">${certified}<span class="stat__unit">/${totalLevels}</span></span>
       <span class="stat__label">인증 배지</span>
     </li>
-  </ul>`;
+  </ul>
+  <a class="badge-row hub-badges" href="#/records" aria-label="내 배지 보기: ${METHODS.map((m) => `${m.shortLabel} ${tierOf(certifiedLevelCount(m.id)).name}`).join(', ')}">
+    ${METHODS.map((m) => methodBadge(m.id, certifiedLevelCount(m.id), { size: 'sm', decorative: true })).join('')}
+    <span class="hub-badges__label">내 배지 보기</span>
+  </a>`;
 }
 
 function continueCard() {

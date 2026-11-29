@@ -8,6 +8,9 @@ import { escapeHtml } from '../../ui/dom.js';
 import { icons } from '../../ui/icons.js';
 import { breadcrumb } from '../../ui/components.js';
 import { levelMeter } from './practiceParts.js';
+import { methodBadge } from '../../ui/badges.js';
+import { tierOf } from '../../data/badges.js';
+
 
 export function renderMethodSelect(root) {
   const tiles = METHODS.map((method, index) => {
@@ -20,8 +23,11 @@ export function renderMethodSelect(root) {
     return `<li>
       <a class="method-card method-card--${index + 1}" href="#/practice/${method.id}">
         <span class="method-card__top">
-          <span class="method-card__title">${escapeHtml(method.label)}</span>
-          <span class="method-card__count num">${certified}<span>/${LEVELS.length}</span></span>
+          ${methodBadge(method.id, certified, { size: 'sm', decorative: true })}
+          <span class="method-card__name">
+            <span class="method-card__title">${escapeHtml(method.label)}</span>
+            <span class="method-card__tier">${certified ? `<strong>${escapeHtml(tierOf(certified).name)} 배지</strong>` : '배지 없음'} · 인증 <span class="num">${certified}/${LEVELS.length}</span></span>
+          </span>
         </span>
         <span class="method-card__desc">${escapeHtml(method.description)}</span>
         ${levelMeter(states)}

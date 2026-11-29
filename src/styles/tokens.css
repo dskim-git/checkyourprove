@@ -30,6 +30,16 @@
   /* 분석 차트: 1단계 나 / 2단계 AI / 4단계 최종 (dataviz 검사 통과, 적록 색각 경계 구간이라 모양도 다르게 쓴다) */
   --color-chart-mine: oklch(60% 0.13 58); --color-chart-ai: var(--color-accent-2); --color-chart-final: var(--color-mint-deep);
 
+  /* 증명법 배지 등급(2026-11-29): 재질 색. fill 몸체, rim 테두리, ink 상징, shine 안쪽 띠. 0은 아직 받지 않음 */
+  --tier-0-fill: var(--color-paper-2); --tier-0-rim: var(--color-rule); --tier-0-ink: var(--color-muted);
+  --tier-1-fill: oklch(72% 0.1 55); --tier-1-rim: oklch(50% 0.09 50); --tier-1-ink: oklch(99% 0.01 60); --tier-1-shine: oklch(84% 0.08 65);
+  --tier-2-fill: oklch(86% 0.012 250); --tier-2-rim: oklch(60% 0.02 250); --tier-2-ink: oklch(38% 0.02 250); --tier-2-shine: oklch(96% 0.005 250);
+  --tier-3-fill: oklch(86% 0.15 92); --tier-3-rim: oklch(62% 0.13 78); --tier-3-ink: oklch(40% 0.08 70); --tier-3-shine: oklch(95% 0.09 98);
+  --tier-4-fill: oklch(70% 0.14 160); --tier-4-rim: oklch(45% 0.11 162); --tier-4-ink: oklch(99% 0.01 160); --tier-4-shine: oklch(84% 0.1 160);
+  --tier-5-fill: oklch(60% 0.16 258); --tier-5-rim: oklch(40% 0.14 262); --tier-5-ink: oklch(99% 0.01 250); --tier-5-shine: oklch(76% 0.11 250);
+  --tier-6-fill: oklch(58% 0.18 305); --tier-6-rim: oklch(38% 0.15 305); --tier-6-ink: oklch(99% 0.01 305); --tier-6-shine: oklch(75% 0.12 305);
+  --tier-7-fill: oklch(90% 0.07 215); --tier-7-rim: oklch(55% 0.13 235); --tier-7-ink: oklch(36% 0.1 240); --tier-7-shine: oklch(98% 0.03 200); --tier-7-ray: oklch(80% 0.14 85);
+
   --font-display: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
   --font-body: var(--font-display);
   --font-outlier: ui-monospace, "Cascadia Mono", "D2Coding", Consolas, monospace;

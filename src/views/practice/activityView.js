@@ -10,6 +10,10 @@ import { escapeHtml } from '../../ui/dom.js';
 import { icons } from '../../ui/icons.js';
 import { breadcrumb, notice, propositionBlock, renderNotFound } from '../../ui/components.js';
 import { practiceHref } from './practiceParts.js';
+import { certifiedLevelCount } from '../../state/practiceProgress.js';
+import { methodBadge, tierPips } from '../../ui/badges.js';
+import { MAX_TIER, tierOf, toTier } from '../../data/badges.js';
+
 import { ACTIVITIES } from './activities/index.js';
 
 /** 받침 유무에 따라 주격 조사 이/가 */
@@ -103,10 +107,11 @@ export function renderActivity(root, [methodId, levelId, problemId]) {
     const banner = `<p class="result-box__body">${escapeHtml(passed
       ? certText.trim() || '잘했어요! 내 풀이는 아래에서 열어 볼 수 있습니다.'
       : failReason())}</p>`;
+    const tierNow = certifiedLevelCount(method.id);
     const medal = passed && justCertified
-      ? `<div class="medal" role="img" aria-label="인증 배지: ${escapeHtml(level.title)}">
-          <span class="medal__disc">${icons.award}</span>
-          <span class="medal__text"><span class="medal__title">인증 배지 획득</span><span>${escapeHtml(method.label)}, ${index + 1}단계 ${escapeHtml(level.title)}</span></span>
+      ? `<div class="medal medal--badge">
+          ${methodBadge(method.id, tierNow, { size: 'md', label: `${method.label} 배지, ${tierOf(tierNow).name}` })}
+          <span class="medal__text"><span class="medal__title">${tierNow === 1 ? `${escapeHtml(method.shortLabel)} 배지를 받았어요!` : `배지가 ${escapeHtml(toTier(tierOf(tierNow).name))} 올랐어요!`}</span><span>${escapeHtml(method.label)}, ${index + 1}단계 ${escapeHtml(level.title)} 인증${tierNow < MAX_TIER ? ` · 다음 등급 ${escapeHtml(tierOf(tierNow + 1).name)}` : ' · 최고 등급 다이아몬드'}</span>${tierPips(tierNow)}</span>
         </div>`
       : '';
 
