@@ -182,6 +182,7 @@
 - `sessions/{id}/aiLogs/{자동}` = { uid, propositionId, at, mode, stage, model, requested, usedFallback, promptId, promptVersion, promptEdited, guardrail, input(대화), output, usage(토큰·비용), curriculumFlags, retried } 또는 { …, error }. 서버만 쓰고 담당 교사·관리자가 읽음.
 - 학생 기록의 AI 답 메시지에 { model, usedFallback, promptVersion, requestId(= aiLogs id) }.
 - 5-3a(2026-11-29): `practiceAiLogs/{자동}` = { uid, at, kind('step-check'|'coach'|'grade'), propositionId, levelId, model, requested, usedFallback, promptVersion, promptEdited, fallback('rules'|null), input(단계·앞 단계 또는 증명), output(AI 원문), verdict, score, mathIssues(식 검사기: 'calc'|'parity'), usage } 또는 { …, error }. 서버만 쓰고 관리자가 읽음. 연습 기록(attempt.requestLog)에도 실제 모델·프롬프트 버전이 남는다.
+- 5-2(2026-11-29): `advisorLogs/{자동}` = { at, by, model, promptVersion, web, question, answer, recommendation, sources, usage }. 서버만 쓰고 관리자가 읽음. 상담 대화 자체는 저장하지 않는다.
 - 5-3b(2026-11-29): `practiceVerified/{uid}` = { passes: { '활동:명제': { at, via('answers'|'ai'|'legacy'), score? } }, progress: { 'step-by-step:명제': { covered, at }, 'fill-steps:명제': { missing, passed, at } }, legacyAt }. 서버만 쓰고 본인이 읽음. 서버 모드의 인증·배지·교사 업무판은 passes로만 센다. 한 단계씩 증명하기의 쌓인 단계(`data.done[]`)에 `covers`(그 글이 담은 예시 단계 수, 없으면 1).
 
 아래는 처음 초안입니다(4단계에서 위와 같이 확정).

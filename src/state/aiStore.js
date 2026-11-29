@@ -42,6 +42,8 @@ export const loadAiAdmin = () => call('aiAdmin');
 export const loadModelList = () => call('models');
 /** 모델 하나에 짧은 질문을 보내 되는지 본다(관리자) */
 export const testAiModel = (model) => call('testModel', { model });
+/** 모델 상담 챗봇(5-2, 관리자): messages = [{ role: 'user'|'assistant', text }], web = 웹 검색 */
+export const askAdvisor = (messages, web) => call('advisorChat', { messages, web });
 export const saveAiModels = (models, extra = {}) => call('saveAiModels', { models, ...extra });
 export const saveAiLimits = (limits) => call('saveAiLimits', { limits });
 export const savePrompt = (id, template, note = '') => call('savePrompt', { id, template, note });

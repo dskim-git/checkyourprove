@@ -18,7 +18,7 @@ export class AiError extends Error {
  * @param {{ models: string[], messages: {role, content}[], maxTokens: number, temperature?: number, plugins?: object[] }} req
  * @returns {Promise<{ text: string, model: string, usage: { promptTokens, completionTokens, costUsd } }>}
  */
-export async function chatCompletion({ models, messages, maxTokens, temperature = 0.3, plugins }) {
+export async function chatCompletion({ models, messages, maxTokens, temperature = 0.3, plugins, reasoning }) {
   const list = [...new Set(models.filter(Boolean))];
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -40,6 +40,7 @@ export async function chatCompletion({ models, messages, maxTokens, temperature 
         temperature,
         usage: { include: true },
         ...(plugins ? { plugins } : {}),
+        ...(reasoning ? { reasoning } : {}),
       }),
     });
   } catch (error) {
@@ -56,10 +57,16 @@ export async function chatCompletion({ models, messages, maxTokens, temperature 
   // 추론 모델은 토큰을 추론에 다 쓰면 본문이 빌 수 있다(finish_reason 'length'). 부르는 쪽이 토큰을 늘려 다시 부른다
   if (!text) throw new AiError('empty', `empty answer (finish ${choice?.finish_reason ?? '?'}, ${data.model ?? list[0]})`);
   const u = data.usage ?? {};
+  // 웹 검색(plugins web)을 쓰면 출처가 annotations로 온다
+  const seen = new Set();
+  const sources = (choice?.message?.annotations ?? [])
+    .map((a) => a?.url_citation).filter((c) => c?.url && !seen.has(c.url) && seen.add(c.url))
+    .map((c) => ({ url: String(c.url).slice(0, 500), title: String(c.title ?? '').slice(0, 200) }));
   return {
     text,
+    sources,
     model: data.model ?? list[0],
-    usage: { promptTokens: u.prompt_tokens ?? null, completionTokens: u.completion_tokens ?? null, costUsd: typeof u.cost === 'number' ? u.cost : null },
+    usage: { promptTokens: u.prompt_tokens ?? null, completionTokens: u.completion_tokens ?? null, costUsd: typeof u.cost === 'number' ? u.cost : null, webSearches: u.server_tool_use_details?.web_search_requests ?? null },
   };
 }
 

@@ -40,7 +40,8 @@ async function upstageChat({ model, messages, maxTokens, temperature }) {
 
 async function callOnce(id, req) {
   const { provider, name } = splitModel(id);
-  return provider === 'upstage' ? upstageChat({ ...req, model: name }) : openrouterChat({ ...req, models: [name] });
+  // 웹 검색·추론 강도는 OpenRouter에만(Upstage는 쓰지 않음)
+  return provider === 'upstage' ? upstageChat({ messages: req.messages, maxTokens: req.maxTokens, temperature: req.temperature, model: name }) : openrouterChat({ ...req, models: [name] });
 }
 /** 한 모델 부르기. 본문이 비면(추론에 토큰을 다 씀) 토큰 한도를 두 배로 한 번 더 */
 async function callOne(id, req) {
@@ -56,10 +57,10 @@ async function callOne(id, req) {
  * @param {{ models: string[], messages, maxTokens, temperature?, plugins? }} req  models = [기본, 대체]
  * @returns {Promise<{ text, model, usage } | null>}  null: 부를 수 있는 모델이 없음
  */
-export async function complete({ models, messages, maxTokens, temperature = 0.3, plugins }) {
+export async function complete({ models, messages, maxTokens, temperature = 0.3, plugins, reasoning }) {
   const list = [...new Set(models.filter(Boolean))].filter(usable);
   if (!list.length) return null;
-  const req = { messages, maxTokens, temperature, plugins };
+  const req = { messages, maxTokens, temperature, plugins, reasoning };
   // OpenRouter의 models 배열 대체는 기본 모델이 가드레일·데이터 정책에 막히면 넘어가지 않고 오류를 낸다(2026-11-29 확인).
   // 그래서 기본을 먼저 부르고, 실패하면 서버가 대체 모델을 직접 부른다.
   let last;

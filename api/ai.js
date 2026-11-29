@@ -15,6 +15,7 @@
 //   sessions/{회차}.aiModels    { research: {model, fallback}, fixedAt }   회차를 만들 때(또는 첫 대화 때) 고정
 //   sessions/{회차}/aiLogs/{자동} 연구 모드 대화 기록(담당 교사·관리자가 읽음)
 //   practiceAiLogs/{자동}       증명 연습 AI 기록(단계 점검·코치·채점, 관리자가 읽음) — 5-3
+//   advisorLogs/{자동}          모델 상담 챗봇 기록(관리자만, 서버만 씀) — 5-2
 
 import { db, fieldValue, handler, HttpError } from './_lib/server.js';
 import { listModels, AiError } from './_lib/openrouter.js';
@@ -27,6 +28,7 @@ import { beyondCurriculum, classifyStudentMessage, guardReply, GUARDRAIL_VERSION
 import { requestResearchChat as mockResearchChat } from '../src/services/mockAiService.js';
 import { aiCoach, aiGrade, aiStepCheck } from './_lib/practiceAi.js';
 import { markPass, stepProgress } from './_lib/verified.js';
+import { parseRecommendation } from './_lib/advisor.js';
 
 const now = () => new Date().toISOString();
 const MAX_TURNS = 40;
@@ -284,6 +286,40 @@ async function adminAction(action, { token, body }) {
       } catch {
         throw new HttpError(502, 'OpenRouter 모델 목록을 받지 못했어요. 잠시 뒤 다시 해 보세요.');
       }
+    case 'advisorChat': {
+      // 모델 상담 챗봇(5-2): 서버가 OpenRouter 목록·가격과 지금 모델을 지침에 넣고, 웹 검색으로 지표를 찾게 한다
+      const settings = await aiSettings();
+      await checkBudget(settings.limits);
+      const list = await listModels().catch(() => []);
+      const prompt = activePrompt('advisor', await promptOverrides());
+      const system = renderPrompt(prompt.template, {
+        current: AI_USES.map((u) => `${u.label}(${u.id}): ${settings.models[u.id].model} → 대체 ${settings.models[u.id].fallback || '없음'}`).join(' / '),
+        upstage: UPSTAGE_MODELS.map((m) => `upstage:${m.id}(${m.name}, ${m.note})`).join(', '),
+        models: list.length ? list.map((m) => `${m.id} ${m.inUsd.toFixed(2)}/${m.outUsd.toFixed(2)} ${m.context ? `${Math.round(m.context / 1000)}K` : ''}`).join('\n') : '(지금 OpenRouter 목록을 받지 못함)',
+      });
+      const turns = (Array.isArray(body.messages) ? body.messages : [])
+        .filter((m) => (m?.role === 'user' || m?.role === 'assistant') && typeof m.text === 'string' && m.text.trim())
+        .slice(-20).map((m) => ({ role: m.role, content: m.text.slice(0, 4000) }));
+      if (!turns.length || turns.at(-1).role !== 'user') throw new HttpError(400, '보낼 질문이 없어요.');
+      const { model, fallback } = settings.models.advisor;
+      let answer;
+      try {
+        answer = await complete({
+          models: [model, fallback], messages: [{ role: 'system', content: system }, ...turns], maxTokens: 6000, temperature: 0.3,
+          reasoning: { effort: 'low' }, ...(body.web ? { plugins: [{ id: 'web', engine: 'exa', max_results: 5 }] } : {}),
+        });
+      } catch (error) {
+        throw toKoreanError(error);
+      }
+      if (!answer) throw new HttpError(503, '상담 챗봇 모델의 제공처 키가 서버에 없어요(OPENROUTER_API_KEY 또는 UPSTAGE_API_KEY).');
+      const { text, recommendation } = parseRecommendation(answer.text, new Set(list.map((m) => m.id)));
+      await addDaily(answer.usage);
+      await db().collection('advisorLogs').add({
+        at: now(), by: who, model: answer.model, promptVersion: prompt.version, web: Boolean(body.web), question: turns.at(-1).content,
+        answer: answer.text, recommendation, sources: answer.sources ?? [], usage: answer.usage,
+      });
+      return { ok: true, text, recommendation, sources: answer.sources ?? [], model: answer.model, usage: answer.usage, promptVersion: prompt.version };
+    }
     case 'testModel': {
       // 그 모델 하나에 짧은 질문을 보내 실제로 되는지 본다(키에 허용되지 않은 모델 등을 미리 알기)
       const id = String(body.model ?? '').trim();

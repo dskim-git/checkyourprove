@@ -5,11 +5,13 @@
 // - 프롬프트: 용도별 지침을 보고 고친다(고치면 새 버전), 기본으로 되돌리기. 기본값은 서버 코드(api/_lib/prompts.js).
 // 서버 모드에서만 실제로 바뀐다. 프로토타입·시연 모드에서는 기본값만 보여 준다.
 // 관리자 화면은 서버 값이 바뀔 때마다 다시 그려지므로, 받은 값은 이 모듈에 두고 다시 그릴 때 쓴다.
+// - 모델 상담 챗봇(5-2): 서버가 OpenRouter 목록·가격과 지금 모델을 지침에 넣고, 웹 검색(Exa)으로 지표를 찾는다.
+//   추천은 카드로 보이고 [이대로 적용]을 눌러야 바뀐다(바꾼 기록에 '상담 챗봇 추천'과 근거). 대화는 저장하지 않는다(이 화면에만).
 
 import { isFirebase } from '../../state/appMode.js';
 import { currentUser } from '../../state/accountStore.js';
 import {
-  loadAiAdmin, loadModelList, resetPrompt, saveAiLimits, saveAiModels, savePrompt, testAiModel,
+  askAdvisor, loadAiAdmin, loadModelList, resetPrompt, saveAiLimits, saveAiModels, savePrompt, testAiModel,
 } from '../../state/aiStore.js';
 import {
   AI_LIMIT_FIELDS, AI_PROVIDERS, AI_USES, aiLimits, aiModels, joinModel, splitModel, UPSTAGE_MODELS,
@@ -20,7 +22,8 @@ import { chrome, guard } from './adminView.js';
 
 // draft: 저장하기 전에 고친 칸(이름 → 값). 화면이 다시 그려져도 남고, 저장하면 비운다
 // tests: [시험] 결과(칸 이름 → { ok, text })
-const st = { owner: null, data: null, loading: false, error: '', models: null, modelError: '', promptId: 'research', status: '', busy: false, draft: {}, tests: {} };
+// chat: 상담 대화 [{ role, text, rec?, sources?, model?, cost?, applied? }], chatBusy, chatError, web: 웹 검색
+const st = { owner: null, data: null, loading: false, error: '', models: null, modelError: '', promptId: 'research', status: '', busy: false, draft: {}, tests: {}, chat: [], chatBusy: false, chatError: '', web: true };
 const draftOr = (name, value) => (name in st.draft ? st.draft[name] : value);
 
 const usd = (v) => (v == null || Number.isNaN(Number(v)) ? '–' : `$${Number(v).toFixed(Number(v) > 0 && Number(v) < 0.01 ? 4 : 2)}`);
@@ -32,7 +35,7 @@ let redraw = () => {};
 
 async function load({ force = false } = {}) {
   const me = currentUser()?.uid ?? null;
-  if (me !== st.owner) Object.assign(st, { owner: me, data: null, models: null, error: '', modelError: '', draft: {}, tests: {}, status: '', loading: false });
+  if (me !== st.owner) Object.assign(st, { owner: me, data: null, models: null, error: '', modelError: '', draft: {}, tests: {}, status: '', loading: false, chat: [], chatBusy: false, chatError: '' });
   // 로그인 전(서버 연결 전)에는 부르지 않는다. 로그인하면 화면이 다시 그려지며 다시 온다
   if (!isFirebase || !me || st.loading || (st.data && !force)) return;
   st.loading = true;
@@ -96,6 +99,68 @@ function modelsSection(models) {
         <div class="field"><label class="field__label" for="am-reason">바꾸는 까닭(기록에 남음, 고르지 않아도 됨)</label>
           <textarea class="field__input" id="am-reason" name="reason" rows="2" placeholder="예: 가격 대비 지표가 좋아서, 새 모델 출시">${escapeHtml(draftOr('reason', ''))}</textarea></div>
         <p><button type="submit" class="button button--primary"${st.busy ? ' disabled' : ''}>모델 저장</button></p>
+      </form>
+    </section>`;
+}
+
+const USE_NAMES = Object.fromEntries(AI_USES.map((u) => [u.id, u.label]));
+/** 모델 하나의 안내(가격 또는 Upstage 무료) */
+const noteFor = (id) => {
+  const { provider, name } = splitModel(id);
+  return fieldNote(provider, name);
+};
+/** 답 글: 줄바꿈을 지키고 [제목](주소) 꼴 링크만 살린다 */
+const answerHtml = (text) => escapeHtml(text).replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+
+function testButton(id, key) {
+  const t = st.tests[key];
+  return `<button type="button" class="button button--ghost" data-ai-test-model="${escapeHtml(id)}" data-test-key="${escapeHtml(key)}"${st.busy ? ' disabled' : ''}>시험</button>${t ? `<span class="ai-model__test ${t.ok ? 'is-ok' : 'is-bad'}" role="status">${escapeHtml(t.text)}</span>` : ''}`;
+}
+
+function recommendationCard(msg, i, current) {
+  const rec = msg.rec;
+  const blocked = Object.values(rec.uses).some((u) => !u.model.known || (u.fallback.id && !u.fallback.known));
+  const rows = Object.entries(rec.uses).map(([use, u]) => {
+    const cell = (side, kind) => (side.id
+      ? `<div class="advisor-rec__model"><span class="num">${escapeHtml(side.id)}</span>${side.known ? '' : ' <strong class="advisor-rec__unknown">목록에 없음</strong>'}<span class="meta">${escapeHtml(noteFor(side.id))}</span>${side.known ? testButton(side.id, `rec-${i}-${use}-${kind}`) : ''}</div>`
+      : '<span class="meta">지금 그대로</span>');
+    return `<tr><th scope="row">${escapeHtml(USE_NAMES[use] ?? use)}</th>
+      <td><span class="num">${escapeHtml(current[use]?.model ?? '')}</span><br><span class="meta">대체 ${escapeHtml(current[use]?.fallback || '없음')}</span></td>
+      <td>${cell(u.model, 'model')}<span class="meta">대체</span>${cell(u.fallback, 'fallback')}</td></tr>`;
+  }).join('');
+  return `<div class="advisor-rec" aria-label="상담 챗봇의 추천">
+      <p class="advisor-rec__title">추천 카드</p>
+      ${rec.summary ? `<p>${escapeHtml(rec.summary)}</p>` : ''}
+      <div class="table-wrap" role="region" aria-label="추천 모델" tabindex="0"><table class="data-table">
+        <thead><tr><th scope="col">용도</th><th scope="col">지금</th><th scope="col">추천</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <p class="meta">OpenRouter는 키의 가드레일에 허용한 모델만 쓸 수 있어요. 적용하기 전에 [시험]으로 확인하세요. 연구용은 새로 만드는 회차부터 바뀌어요.</p>
+      ${msg.applied ? '<p class="advisor-rec__done">적용했어요. 바꾼 기록에 "상담 챗봇 추천"으로 남았어요.</p>'
+    : `<p><button type="button" class="button button--primary" data-advisor-apply="${i}"${blocked || st.busy ? ' disabled' : ''}>이대로 적용</button>${blocked ? ' <span class="meta">목록에 없는 모델이 있어 적용할 수 없어요. 챗봇에게 다시 물어보세요.</span>' : ''}</p>`}
+    </div>`;
+}
+
+function advisorSection(d) {
+  const log = st.chat.map((m, i) => (m.role === 'user'
+    ? `<li class="advisor-msg is-user"><p class="advisor-msg__who">나</p><p class="advisor-msg__text">${escapeHtml(m.text)}</p></li>`
+    : `<li class="advisor-msg is-ai"><p class="advisor-msg__who">상담 챗봇 <span class="meta num">${escapeHtml(m.model ?? '')}${m.cost != null ? ` · $${Number(m.cost).toFixed(3)}` : ''}</span></p>
+        <p class="advisor-msg__text">${answerHtml(m.text)}</p>
+        ${m.sources?.length ? `<details class="disclosure"><summary>출처 ${m.sources.length}개</summary><ul class="advisor-sources">${m.sources.map((s) => `<li><a href="${escapeHtml(s.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.title || s.url)}</a></li>`).join('')}</ul></details>` : ''}
+        ${m.rec ? recommendationCard(m, i, d.models) : ''}</li>`)).join('');
+  const examples = ['연구용과 증명 연습용으로 지금 가성비가 좋은 모델을 추천해 줘', '지금 연구용 모델보다 지표가 좋으면서 비슷한 가격인 모델이 있을까?', '내 OpenRouter 키에는 Claude Haiku 5.5, Qwen4 Max, GPT-6.1 Sol, Gemini 4 Hydrogen, Muse Spark 1.3만 허용돼 있어. 이 안에서 골라 줘'];
+  return `<section class="panel" aria-labelledby="ai-advisor-heading">
+      <h2 id="ai-advisor-heading" class="section-title">모델 상담</h2>
+      <p class="meta">챗봇이 OpenRouter의 최신 모델 목록·가격과 웹에서 찾은 성능 지표로 용도별 모델을 추천해요. 추천은 카드로 보이고 [이대로 적용]을 눌러야 바뀌어요. 대화는 이 화면에만 있고 저장하지 않아요. 챗봇 모델: <span class="num">${escapeHtml(d.models.advisor.model)}</span></p>
+      ${st.chat.length ? `<ol class="advisor-log" aria-label="상담 대화" aria-live="polite">${log}</ol>` : `<ul class="advisor-examples">${examples.map((e) => `<li><button type="button" class="link-button" data-advisor-example="${escapeHtml(e)}">${escapeHtml(e)}</button></li>`).join('')}</ul>`}
+      ${st.chatBusy ? '<p class="meta" role="status">챗봇이 찾아보고 있어요… (웹 검색을 하면 20~40초)</p>' : ''}
+      ${st.chatError ? notice('warn', '답을 받지 못했어요', st.chatError) : ''}
+      <form class="settings-form advisor-form" data-advisor-form novalidate>
+        <div class="field"><label class="field__label" for="advisor-input">챗봇에게 물어보기</label>
+          <textarea class="field__input" id="advisor-input" name="advisorInput" rows="3" placeholder="예: 연구용과 증명 연습용 모델을 추천해 줘">${escapeHtml(draftOr('advisorInput', ''))}</textarea></div>
+        <label class="check"><input type="checkbox" name="advisorWeb"${st.web ? ' checked' : ''}><span>웹에서 최신 지표 찾기 <span class="meta">(질문마다 약 $0.02 더 들어요)</span></span></label>
+        <div class="actions actions--start">
+          <button type="submit" class="button button--primary"${st.chatBusy ? ' disabled' : ''}>보내기</button>
+          ${st.chat.length ? '<button type="button" class="button button--ghost" data-advisor-clear>대화 지우기</button>' : ''}
+        </div>
       </form>
     </section>`;
 }
@@ -180,6 +245,7 @@ function pageHtml() {
       <div class="section-head"><h2 id="ai-today-heading" class="section-title">오늘 사용량</h2><button type="button" class="button button--ghost" data-ai-reload>새로 고침</button></div>
       <p><span class="num">${Number(today.calls ?? 0)}</span>회 · 비용 <strong class="num">${usd(today.costUsd ?? 0)}</strong> / 하루 상한 <span class="num">${usd(d.limits.dailyBudgetUsd)}</span> <span class="meta">(${escapeHtml(today.date ?? '')}, 한국 시간)</span></p>
     </section>
+    ${advisorSection(d)}
     ${modelsSection(d.models)}
     ${limitsSection(d.limits)}
     ${promptsSection(d.prompts ?? [])}
@@ -205,8 +271,32 @@ export function renderAdminAi(root) {
     if (alive) refresh({ force: true }).then(() => alive && root.querySelector(focus)?.focus());
   };
 
+  async function sendAdvisor(text) {
+    const q = String(text ?? '').trim();
+    if (!q || st.chatBusy) return;
+    st.chat.push({ role: 'user', text: q });
+    st.chatBusy = true;
+    st.chatError = '';
+    st.draft = Object.fromEntries(Object.entries(st.draft).filter(([k]) => k !== 'advisorInput'));
+    redraw();
+    const r = await askAdvisor(st.chat.map((m) => ({ role: m.role, text: m.text })), st.web);
+    st.chatBusy = false;
+    if (r?.error) {
+      st.chatError = r.error;
+      st.chat.pop();
+      st.draft.advisorInput = q;
+    } else st.chat.push({ role: 'assistant', text: r.text || '(빈 답)', rec: r.recommendation ?? null, sources: r.sources ?? [], model: r.model, cost: r.usage?.costUsd ?? null });
+    redraw();
+    root.querySelector(st.chatError ? '#advisor-input' : '.advisor-msg:last-child')?.focus?.();
+  }
+
   const onSubmit = async (event) => {
     const form = event.target;
+    if (form.matches?.('[data-advisor-form]')) {
+      event.preventDefault();
+      sendAdvisor(new FormData(form).get('advisorInput'));
+      return;
+    }
     if (!form.matches?.('[data-ai-models], [data-ai-limits], [data-ai-prompt]')) return;
     event.preventDefault();
     if (st.busy) return;
@@ -237,6 +327,42 @@ export function renderAdminAi(root) {
       await refresh({ force: true });
       return;
     }
+    const example = event.target.closest('[data-advisor-example]');
+    if (example) {
+      sendAdvisor(example.dataset.advisorExample);
+      return;
+    }
+    if (event.target.closest('[data-advisor-clear]')) {
+      st.chat = [];
+      st.chatError = '';
+      redraw();
+      return;
+    }
+    const recTest = event.target.closest('[data-ai-test-model]');
+    if (recTest) {
+      const key = recTest.dataset.testKey;
+      st.tests[key] = { ok: true, text: '시험하는 중…' };
+      redraw();
+      const r = await testAiModel(recTest.dataset.aiTestModel);
+      const t = r?.test;
+      st.tests[key] = r?.error ? { ok: false, text: `시험하지 못했어요: ${r.error}` } : t?.ok ? { ok: true, text: `됩니다 · ${(t.ms / 1000).toFixed(1)}초` } : { ok: false, text: `안 됩니다 · ${t?.error ?? '알 수 없는 오류'}` };
+      redraw();
+      return;
+    }
+    const apply = event.target.closest('[data-advisor-apply]');
+    if (apply && !st.busy) {
+      const msg = st.chat[Number(apply.dataset.advisorApply)];
+      if (!msg?.rec || !st.data) return;
+      const models = Object.fromEntries(AI_USES.map(({ id }) => [id, { ...st.data.models[id] }]));
+      Object.entries(msg.rec.uses).forEach(([use, u]) => {
+        models[use] = { model: u.model.id, fallback: u.fallback.id || models[use].fallback };
+      });
+      st.busy = true;
+      const r = await saveAiModels(models, { reason: `[상담 챗봇] ${msg.rec.summary}`.slice(0, 2000), source: 'advisor' });
+      if (!r?.error) msg.applied = true;
+      done(r, r?.changed ? `상담 챗봇의 추천대로 모델 ${r.changed}개를 바꾸었습니다.` : '바뀐 모델이 없어요(지금과 같아요).', '#ai-advisor-heading');
+      return;
+    }
     const test = event.target.closest('[data-ai-test]');
     if (test) {
       const key = test.dataset.aiTest;
@@ -265,6 +391,10 @@ export function renderAdminAi(root) {
   };
   const onChange = (event) => {
     const t = event.target;
+    if (t.name === 'advisorWeb') {
+      st.web = t.checked;
+      return;
+    }
     if (t.name === 'promptPick') {
       st.promptId = t.value;
       draw('#ap-pick');
@@ -280,6 +410,7 @@ export function renderAdminAi(root) {
   const onInput = (event) => {
     const t = event.target;
     if (t.closest?.('[data-ai-models], [data-ai-limits]') && t.name) st.draft[t.name] = t.value;
+    if (t.name === 'advisorInput') st.draft.advisorInput = t.value;
     if (t.name === 'template' && t.closest?.('[data-ai-prompt]')) st.draft[`prompt.${t.form.elements.id.value}`] = t.value;
     if (!t.closest?.('[data-ai-models]') || !/\.(model|fallback)$/.test(t.name)) return;
     const out = root.querySelector(`[data-price-for="${t.name}"]`);
