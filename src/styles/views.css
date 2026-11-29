@@ -1777,3 +1777,4 @@ a.badge-card:focus-visible { outline: 3px solid var(--color-focus); outline-offs
 .hub-badges { margin-top: calc(var(--space-sm) * -1); padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-stock); }
 .hub-badges__label { font-size: var(--text-sm); color: var(--color-accent-2); text-decoration: underline; text-underline-offset: 0.2em; }
 .medal--badge { grid-template-columns: auto minmax(0, 1fr); }
+.result-box.is-waiting { padding: var(--space-md) var(--space-lg); color: var(--color-ink-2); }

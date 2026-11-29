@@ -56,7 +56,9 @@ export function renderActivity(root, [methodId, levelId, problemId]) {
   const activity = ACTIVITIES[level.id];
   let attempt = getOrCreateAttempt(level.id, problem, () => activity.createData(problem));
   let cleanupActivity = null;
-  let verifyState = null; // 5-3b: 'checking' | 'offline' | 'refused' | 'done'
+  // 5-3b(2026-11-29 사용자 결정 변경): 1~3단계는 서버가 확인한 뒤에 결과 화면을 한 번만 보인다.
+  // 그동안은 "채점하는 중…"만(다음 명제 버튼 없음). 'checking' | 'slow'(4초 넘음) | 'refused' | null
+  let verifyState = null;
   let justCertified = false;
   let confetti = null;
 
@@ -95,21 +97,52 @@ export function renderActivity(root, [methodId, levelId, problemId]) {
       const before = isCertified(method.id, level.id);
       finishAttempt(attempt, { passed, score });
       justCertified = !before && isCertified(method.id, level.id);
-      // 서버 모드(5-3b): 1~3단계는 서버에 확인을 요청하고, 확인되면 인증·배지를 다시 센다
+      // 서버 모드(5-3b): 1~3단계는 서버가 확인할 때까지 결과를 보이지 않는다(통과 화면은 한 번만)
       if (passed && verifiedMode() && ANSWER_LEVELS.includes(level.id) && !isVerifiedPass(level.id, problem.id)) {
+        const mine = attempt;
         verifyState = 'checking';
-        verifyAnswerPasses([{ levelId: level.id, problemId: problem.id }]).then((r) => {
-          verifyState = r?.error ? 'offline' : r?.verified?.length ? 'done' : 'refused';
+        const slowTimer = window.setTimeout(() => {
+          if (verifyState === 'checking' && attempt === mine && root.isConnected) {
+            verifyState = 'slow';
+            const box = root.querySelector('[data-verify-wait]');
+            if (box) box.innerHTML = waitText();
+          }
+        }, 4000);
+        const tryVerify = () => verifyAnswerPasses([{ levelId: level.id, problemId: problem.id }]).then((r) => {
+          if (attempt !== mine || !root.isConnected) return;
+          if (r?.error) {
+            // 연결 문제: 결과를 보이지 않고 잠시 뒤 다시 요청한다
+            verifyState = 'slow';
+            const box = root.querySelector('[data-verify-wait]');
+            if (box) box.innerHTML = waitText();
+            window.setTimeout(tryVerify, 5000);
+            return;
+          }
+          window.clearTimeout(slowTimer);
+          verifyState = r?.verified?.length ? null : 'refused';
           justCertified = !before && isCertified(method.id, level.id);
-          if (root.isConnected && attempt.status !== 'in-progress') draw({ focusResult: false, celebrateNow: false });
+          draw({ focusResult: true, celebrateNow: verifyState === null });
         });
-      } else verifyState = null;
+        tryVerify();
+        draw();
+        return;
+      }
+      verifyState = null;
       draw({ focusResult: true, celebrateNow: passed });
     },
   };
 
+  function waitText() {
+    return verifyState === 'slow'
+      ? '<p class="result-box__body">채점 결과를 저장하는 중이에요. 인터넷 연결을 확인해 주세요. 연결되면 결과가 나와요.</p>'
+      : '<p class="result-box__body">채점하는 중…</p>';
+  }
+
   function resultBanner() {
     if (attempt.status === 'in-progress') return '';
+    if (verifyState === 'checking' || verifyState === 'slow') {
+      return `<section class="result-box is-waiting" role="status" aria-live="polite" data-verify-wait>${waitText()}</section>`;
+    }
     const scoreText = attempt.score != null ? ` (${attempt.score}점)` : '';
     const nextLevel = LEVELS[index + 1];
     const certText = justCertified
@@ -117,7 +150,7 @@ export function renderActivity(root, [methodId, levelId, problemId]) {
       : '';
     const passed = attempt.status === 'passed';
     const verifyNote = passed && verifiedMode() && !isVerifiedPass(level.id, problem.id)
-      ? `<p class="meta verify-note" role="status">${!ANSWER_LEVELS.includes(level.id) ? '이 통과는 서버의 AI 점검을 모두 거치지 않아(예시를 본 단계 등) 인증에 넣지 않았어요. 다시 풀면 인증돼요.' : verifyState === 'offline' ? '인터넷이 연결되면 서버가 이 통과를 확인해 인증에 넣어요.' : verifyState === 'refused' ? '서버가 이 통과를 확인하지 못했어요. 다시 풀어 보세요.' : '서버가 통과를 확인하는 중이에요. 확인되면 인증과 배지에 들어가요.'}</p>`
+      ? `<p class="meta verify-note" role="status">${!ANSWER_LEVELS.includes(level.id) ? '이 통과는 서버의 AI 점검을 모두 거치지 않아(예시를 본 단계 등) 인증에 넣지 않았어요. 다시 풀면 인증돼요.' : '서버가 이 통과를 확인하지 못했어요. 다시 풀어 보세요.'}</p>`
       : '';
     const banner = `${verifyNote}<p class="result-box__body">${escapeHtml(passed
       ? certText.trim() || '잘했어요! 내 풀이는 아래에서 열어 볼 수 있습니다.'
@@ -213,6 +246,7 @@ export function renderActivity(root, [methodId, levelId, problemId]) {
     if (event.target.closest('[data-shell-action="restart"]')) {
       attempt = restartAttempt(attempt, problem, () => activity.createData(problem));
       justCertified = false;
+      verifyState = null;
       draw();
       root.querySelector('[data-activity] input, [data-activity] textarea, [data-activity] button')?.focus();
     }
