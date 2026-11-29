@@ -135,6 +135,12 @@ service cloud.firestore {
       }
     }
 
+    // ── 증명 연습 AI 기록(5-3): 서버만 쓰고 관리자가 읽는다 ──
+    match /practiceAiLogs/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
     // ── AI 사용량(5-1): 서버만 쓴다. 본인은 오늘 쓴 횟수를 읽는다 ──
     match /aiUsage/{uid} {
       allow read: if isSelf(uid);

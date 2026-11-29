@@ -14,6 +14,7 @@
 //   aiDaily/{날짜}              { calls, costUsd, promptTokens, completionTokens }
 //   sessions/{회차}.aiModels    { research: {model, fallback}, fixedAt }   회차를 만들 때(또는 첫 대화 때) 고정
 //   sessions/{회차}/aiLogs/{자동} 연구 모드 대화 기록(담당 교사·관리자가 읽음)
+//   practiceAiLogs/{자동}       증명 연습 AI 기록(단계 점검·코치·채점, 관리자가 읽음) — 5-3
 
 import { db, fieldValue, handler, HttpError } from './_lib/server.js';
 import { listModels, AiError } from './_lib/openrouter.js';
@@ -24,6 +25,7 @@ import { getProblem } from '../src/data/problems/index.js';
 import { BEYOND_CURRICULUM, CURRICULUM_SCOPE } from '../src/data/curriculum.js';
 import { beyondCurriculum, classifyStudentMessage, guardReply, GUARDRAIL_VERSION } from '../src/services/researchGuardrails.js';
 import { requestResearchChat as mockResearchChat } from '../src/services/mockAiService.js';
+import { aiCoach, aiGrade, aiStepCheck } from './_lib/practiceAi.js';
 
 const now = () => new Date().toISOString();
 const MAX_TURNS = 40;
@@ -172,6 +174,69 @@ async function researchChat({ token, body }) {
   return { ok: true, text: answer.text, model: answer.model, usedFallback, promptVersion: prompt.version, logId: log.id, curriculumFlags, guard: null, guardVersion: GUARDRAIL_VERSION };
 }
 
+// ── 증명 연습: 단계 점검·AI 코치·채점 (5-3) ──
+const PRACTICE = {
+  practiceStepCheck: { kind: 'step-check', promptId: 'stepCheck', run: aiStepCheck },
+  practiceCoach: { kind: 'coach', promptId: 'coach', run: aiCoach },
+  practiceGrade: { kind: 'grade', promptId: 'grade', run: aiGrade },
+};
+
+async function practiceAction(action, { token, body }) {
+  if (!token.role) throw new HttpError(403, '가입이 승인된 뒤에 쓸 수 있어요.');
+  const spec = PRACTICE[action];
+  const problem = getProblem(String(body.propositionId ?? ''));
+  if (!problem?.steps?.length) throw new HttpError(400, '그런 명제가 없어요.');
+  const user = await me(token);
+  const [adminDoc, klass] = await Promise.all([
+    db().doc('settings/admin').get(),
+    user.classId ? db().doc(`classes/${user.classId}`).get() : null,
+  ]);
+  const classData = klass?.data() ?? null;
+  const practiceAi = classData?.practice?.practiceAi ?? adminDoc.data()?.practice?.practiceAi ?? true;
+  if (practiceAi === false) throw new HttpError(403, '지금은 증명 연습의 AI가 꺼져 있어요. 선생님께 여쭤보세요.');
+  const settings = await aiSettings();
+  const { limits } = settings;
+  const input = {
+    levelId: String(body.levelId ?? ''),
+    stepIndex: Number(body.stepIndex ?? 0),
+    studentStep: String(body.studentStep ?? ''),
+    previousSteps: (Array.isArray(body.previousSteps) ? body.previousSteps : []).slice(0, problem.steps.length).map((t) => String(t ?? '').slice(0, limits.maxChars)),
+    tries: Math.max(0, Math.min(20, Number(body.tries) || 0)),
+    studentProof: String(body.studentProof ?? ''),
+    round: Math.max(1, Math.min(50, Number(body.round) || 1)),
+  };
+  if (spec.kind === 'step-check') {
+    if (!Number.isInteger(input.stepIndex) || input.stepIndex < 0 || input.stepIndex >= problem.steps.length) throw new HttpError(400, '단계 번호가 올바르지 않아요.');
+    if (input.studentStep.length > limits.maxChars) throw new HttpError(400, `한 단계는 ${limits.maxChars}자까지 쓸 수 있어요.`);
+  } else if (input.studentProof.length > limits.maxChars * 3) throw new HttpError(400, `증명은 ${limits.maxChars * 3}자까지 쓸 수 있어요.`);
+
+  await checkBudget(limits);
+  await countUsage(token.uid, 'practice', classDailyLimit('practicePerDay', limits, classData?.aiLimits));
+  const { model, fallback } = settings.models.practice;
+  const prompt = activePrompt(spec.promptId, await promptOverrides());
+  let out;
+  try {
+    out = await spec.run({ problem, input, models: [model, fallback], prompt, maxTokens: limits.maxOutputTokens });
+  } catch (error) {
+    await db().doc(`aiUsage/${token.uid}`).set({ practice: fieldValue().increment(-1) }, { merge: true }).catch(() => {});
+    await db().collection('practiceAiLogs').add({ uid: token.uid, at: now(), kind: spec.kind, propositionId: problem.id, error: String(error?.message ?? error).slice(0, 300), requested: [model, fallback], promptVersion: prompt.version });
+    throw toKoreanError(error);
+  }
+  const usedModel = out.answer?.model ?? 'mock';
+  const usage = out.answer?.usage ?? { promptTokens: 0, completionTokens: 0, costUsd: 0 };
+  const r = out.result;
+  await db().collection('practiceAiLogs').add({
+    uid: token.uid, at: now(), kind: spec.kind, propositionId: problem.id, levelId: input.levelId,
+    model: usedModel, requested: [model, fallback], usedFallback: usedModel !== 'mock' && !String(usedModel).startsWith(model),
+    promptVersion: prompt.version, promptEdited: prompt.edited, fallback: out.fallback ?? null,
+    input: spec.kind === 'step-check' ? { stepIndex: input.stepIndex, studentStep: input.studentStep, previousSteps: input.previousSteps, tries: input.tries } : { studentProof: input.studentProof, round: input.round },
+    output: out.answer?.text ?? null, verdict: r.verdict ?? (r.complete != null ? (r.complete ? 'complete' : 'incomplete') : null), score: r.score ?? null,
+    mathIssues: r.mathIssues ?? [], usage,
+  });
+  await addDaily(usage);
+  return { ok: true, result: r, model: usedModel, promptVersion: prompt.version, fallback: out.fallback ?? null };
+}
+
 // ── 관리자: 용도별 모델, 한도, 프롬프트 ──
 
 async function history(entry) {
@@ -304,6 +369,7 @@ export default handler(async ({ body, token }) => {
   const action = String(body.action ?? '');
   if (action === 'researchChat') return researchChat({ token, body });
   if (action === 'setClassAiLimits') return setClassAiLimits({ token, body });
+  if (PRACTICE[action]) return practiceAction(action, { token, body });
   const r = await adminAction(action, { token, body });
   if (r) return r;
   throw new HttpError(400, '알 수 없는 요청이에요.');

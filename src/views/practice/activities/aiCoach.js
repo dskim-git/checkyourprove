@@ -2,7 +2,7 @@
 // 학생이 증명을 끝까지 쓰면 AI 코치가 보완할 점을 알려 주고, 학생이 고쳐 다시 보여 주기를 반복한다.
 
 import { buildCoachRequest } from '../../../services/aiRequests.js';
-import { requestCoachReview } from '../../../services/mockProofChecker.js';
+import { requestCoachReview } from '../../../services/practiceAi.js';
 import { saveAttempt } from '../../../state/attemptStore.js';
 import { escapeHtml, formatDateTime, nowIso } from '../../../ui/dom.js';
 import { icons } from '../../../ui/icons.js';
@@ -94,6 +94,13 @@ export default {
       ctx.logRequest(request);
       const result = await requestCoachReview(request);
       pending = false;
+      if (result.error) {
+        // 서버가 답하지 못함: 검토 횟수로 세지 않고 안내만
+        setBusy(button, false);
+        const status = el.querySelector('[data-save-status]');
+        if (status) status.textContent = result.error;
+        return;
+      }
       data.rounds.push({ proof: data.draft, review: result, at: nowIso(), requestId: request.requestId });
       ctx.save();
       if (!el.isConnected) return;

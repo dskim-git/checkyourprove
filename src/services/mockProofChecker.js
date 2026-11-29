@@ -10,6 +10,7 @@
 import { getProblem } from '../data/problems/index.js';
 import { checkGroups, stepText } from '../data/proofModel.js';
 import { containsPattern, matchGroups, normalizeMath, similarity, splitSentences } from './textMatch.js';
+import { checkMath, issueLine, issueSentence } from './mathCheck.js';
 
 const RESPONSE_DELAY_MS = 500;
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -140,6 +141,20 @@ export async function requestStepCheck(request) {
     analysis.missing.forEach((group) => fixes.push(describeMissing(group, tries, own.text)));
   }
 
+  // 식 검사기(5-3): 계산·전개가 틀렸거나 짝수·홀수의 꼴이 맞지 않으면 핵심 표현이 있어도 통과시키지 않는다
+  const math = checkMath(studentStep, { previous: previousSteps });
+  if (math.issues.length) {
+    return {
+      verdict: 'fail',
+      passed: false,
+      message: '식이나 정의에 바로잡을 곳이 있어요. 아래를 보고 고쳐 보세요.',
+      good: goodPoints(analysis),
+      fixes: [...math.issues.map(issueLine), ...fixes],
+      how: step.hint,
+      mathIssues: math.issues.map((i) => i.kind),
+    };
+  }
+
   const messages = {
     pass: '좋아요! 이 단계에 필요한 내용이 잘 드러나 있어요.',
     partial: '방향이 맞아요. 이 단계는 통과로 인정할게요. 아래 내용을 더하면 더 탄탄한 증명이 됩니다.',
@@ -169,8 +184,36 @@ ${sentences[i + 1]}` }));
 
 const RANK = { pass: 2, partial: 1, fail: 0 };
 
-/** 증명 전체에서 예시 증명의 각 흐름(단계)이 어디에 어떻게 드러나는지 살핀다. */
+/** 증명 전체에서 예시 증명의 각 흐름(단계)이 어디에 어떻게 드러나는지 살핀다. 식 검사기에서 걸린 문장은 그 흐름의 고칠 곳이 된다 */
 function reviewWholeProof(problem, proof, tries) {
+  return attachMathIssues(problem, proof, reviewFlows(problem, proof, tries));
+}
+
+/**
+ * 증명 전체의 흐름별 결과(items: { stepNumber, verdict, score, where, fixes, how })에 식 검사기 결과를 붙인다.
+ * 서버의 실제 AI 코치·채점도 같은 방식으로 붙인다(api/_lib/practiceAi.js).
+ */
+export function attachMathIssues(problem, proof, items) {
+  const sentences = splitSentences(proof);
+  checkMath(proof).issues.forEach((issue) => {
+    const si = issueSentence(sentences, issue);
+    const sentence = si >= 0 ? sentences[si] : '';
+    // 그 문장과 가장 비슷한 예시 단계의 흐름에 붙인다
+    const best = problem.steps
+      .map((step, i) => ({ i, sim: sentence ? similarity(sentence, stepText(step)) : 0 }))
+      .sort((a, b) => b.sim - a.sim)[0];
+    const item = items[best?.i ?? 0];
+    item.verdict = 'fail';
+    item.score = Math.min(item.score, 0.3);
+    item.where = sentence ? `내 증명의 "${shorten(sentence)}" 부분` : item.where ?? '증명 안의 식';
+    item.fixes = [issueLine(issue), ...(item.fixes ?? []).filter((f) => !f.startsWith('이 흐름에 해당하는'))];
+    item.how = item.how || problem.steps[item.stepNumber - 1].hint;
+    item.mathIssue = true;
+  });
+  return items;
+}
+
+function reviewFlows(problem, proof, tries) {
   const uses = new Map();
   return problem.steps.map((step, stepIndex) => {
     const own = withoutStatementCopy(proof, problem, stepIndex);

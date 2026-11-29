@@ -3,7 +3,7 @@
 import { practiceSettings } from '../../../state/practiceSettings.js';
 import { stepText } from '../../../data/proofModel.js';
 import { buildStepCheckRequest } from '../../../services/aiRequests.js';
-import { requestStepCheck } from '../../../services/mockProofChecker.js';
+import { requestStepCheck } from '../../../services/practiceAi.js';
 import { saveAttempt } from '../../../state/attemptStore.js';
 import { escapeHtml } from '../../../ui/dom.js';
 import { mathText } from '../../../ui/mathText.js';
@@ -80,8 +80,10 @@ export default {
         const request = buildStepCheckRequest({ problem, levelId: 'fill-steps', stepIndex: index, studentStep: data.answers[index], previousSteps, tries: data.tries });
         ctx.logRequest(request);
         data.feedback[index] = await requestStepCheck(request);
+        if (data.feedback[index].error) break; // 서버가 답하지 못함(한도·연결): 나머지는 부르지 않는다
       }
-      data.tries += 1;
+      const failedCall = data.missing.some((index) => data.feedback[index]?.error);
+      if (!failedCall) data.tries += 1;
       pending = false;
       ctx.save();
       if (!el.isConnected) return;

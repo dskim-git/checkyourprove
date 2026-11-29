@@ -6,7 +6,7 @@ import { practiceSettings } from '../../../state/practiceSettings.js';
 const passScore = () => practiceSettings().soloPassScore;
 import { stepText } from '../../../data/proofModel.js';
 import { buildGradeRequest } from '../../../services/aiRequests.js';
-import { requestGrade } from '../../../services/mockProofChecker.js';
+import { requestGrade } from '../../../services/practiceAi.js';
 import { saveAttempt } from '../../../state/attemptStore.js';
 import { escapeHtml, nowIso } from '../../../ui/dom.js';
 import { mathText } from '../../../ui/mathText.js';
@@ -92,7 +92,17 @@ export default {
       el.querySelector('#solo-proof').readOnly = true;
       const request = buildGradeRequest({ problem, studentProof: data.draft });
       ctx.logRequest(request);
-      data.result = await requestGrade(request);
+      const graded = await requestGrade(request);
+      if (graded.error) {
+        // 서버가 답하지 못함: 제출하지 않은 것으로 두고 다시 낼 수 있게
+        pending = false;
+        setBusy(button, false);
+        el.querySelector('#solo-proof').readOnly = false;
+        const status = el.querySelector('[data-save-status]');
+        if (status) status.textContent = graded.error;
+        return;
+      }
+      data.result = graded;
       data.submittedAt = nowIso();
       pending = false;
       ctx.save();

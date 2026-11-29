@@ -4,7 +4,7 @@
 import { practiceSettings } from '../../../state/practiceSettings.js';
 import { stepText } from '../../../data/proofModel.js';
 import { buildStepCheckRequest } from '../../../services/aiRequests.js';
-import { requestStepCheck } from '../../../services/mockProofChecker.js';
+import { requestStepCheck } from '../../../services/practiceAi.js';
 import { saveAttempt } from '../../../state/attemptStore.js';
 import { escapeHtml, nowIso } from '../../../ui/dom.js';
 import { icons } from '../../../ui/icons.js';
@@ -113,7 +113,7 @@ export default {
         const more = data.done.length < total ? ' 다음 단계를 이어서 써 보세요.' : '';
         data.feedback = { ...result, message: `${result.message}${more}` };
       } else {
-        data.tries += 1;
+        if (!result.error) data.tries += 1; // 서버가 답하지 못한 것은 시도로 세지 않는다
         data.feedback = result;
       }
       if (!el.isConnected) {

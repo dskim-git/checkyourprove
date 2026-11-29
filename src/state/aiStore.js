@@ -34,6 +34,9 @@ export const askResearchAi = ({ sessionId, propositionId, messages }) => call('r
   messages: messages.map((m) => ({ role: m.role, text: m.text })),
 });
 
+/** 증명 연습 AI(5-3): action = practiceStepCheck | practiceCoach | practiceGrade */
+export const askPracticeAi = (action, payload) => call(action, payload);
+
 // 관리자 설정 > AI
 export const loadAiAdmin = () => call('aiAdmin');
 export const loadModelList = () => call('models');
