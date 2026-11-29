@@ -6,8 +6,9 @@
 //   채점은 칸 하나(점수[채점자][대상] 등)만 mergeFields로 써서 두 교사가 같은 학생을 동시에 채점해도 서로 덮어쓰지 않는다.
 
 import {
-  collection, deleteDoc, deleteField, doc, FieldPath, getDoc, onSnapshot, setDoc,
+  collection, deleteDoc, deleteField, doc, FieldPath, getDoc, getDocs, onSnapshot, setDoc,
 } from 'firebase/firestore';
+import { setAiLogBackend } from '../state/aiLogStore.js';
 import {
   applyRemoteGradingDocs, applyRemotePrefs, applyRemoteTools, BY_RATER, getGrading, isSampleKey, parseServerStudentId, PREF_KEYS,
   setGradingBackend, TOOL_KEYS,
@@ -160,12 +161,23 @@ async function saveSurveys(data) {
 // ── 시작 ──
 
 function connect() {
+  setAiLogBackend({ fetch: fetchAiLogs });
   setGradingBackend({ save: saveGrading });
   setInterviewBackend({ save: saveInterviews });
   setSurveyBackend({
     save: saveSurveys,
     lock: (id) => ctx?.call('/api/account', 'lockSurvey', { id }),
   });
+}
+
+/** 연구 모드 AI 요청 기록(내려받기, 6-1): 회차마다 aiLogs 모음을 한 번 받는다(담당 교사·관리자만 읽힘) */
+async function fetchAiLogs(sessionIds) {
+  if (!ctx || !isStaff()) return [];
+  const lists = await Promise.all(sessionIds.filter((id) => !id.startsWith('pending-')).map(async (sid) => {
+    const snap = await getDocs(collection(ctx.db, 'sessions', sid, 'aiLogs'));
+    return snap.docs.map((d) => ({ sessionId: sid, id: d.id, ...d.data() }));
+  }));
+  return lists.flat();
 }
 
 /** 담당 회차마다 채점·면담 모음 구독(교사) */
@@ -205,6 +217,7 @@ export function stopTeacherSync() {
   sessionUnsubs.forEach((u) => u.forEach((f) => f()));
   sessionUnsubs = new Map();
   last.clear();
+  setAiLogBackend(null);
   ctx = null;
 }
 

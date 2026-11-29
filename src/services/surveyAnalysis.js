@@ -4,6 +4,7 @@
 import { reverseScore, surveyDomains } from '../data/surveyDefaults.js';
 import { sessionConfig } from '../state/sessionStore.js';
 import { findSurvey } from '../state/surveyStore.js';
+import { exportCode } from '../state/researchRoster.js';
 
 const mean = (xs) => (xs.length ? xs.reduce((s, v) => s + v, 0) / xs.length : null);
 const sd = (xs) => {
@@ -123,7 +124,7 @@ const csvCell = (v) => {
 
 /** 설문 CSV: 학생 한 줄, 사전·사후 문항별 응답과 영역 평균 */
 export function surveyCsv(survey, students, { className }) {
-  const head = ['학생 id', '가명', '예시', '세션 id', '학급', '회차', '연구 동의', '설문', '사전 제출', '사전 응답 시간(분)', '사후 제출', '사후 응답 시간(분)',
+  const head = ['연구 번호', '가명', '예시', '세션 id', '학급', '회차', '연구 동의', '설문', '사전 제출', '사전 응답 시간(분)', '사후 제출', '사후 응답 시간(분)',
     ...survey.questions.flatMap((q, i) => {
       const tag = `${i + 1}. [${surveyDomains(survey).find((d) => d.id === q.domain)?.label ?? ''}${q.reverse ? ', 역' : ''}${q.sourceNo ? `, 원 ${q.sourceNo}` : ''}] ${q.text}`;
       return [`사전 ${tag}`, `사후 ${tag}`];
@@ -135,7 +136,7 @@ export function surveyCsv(survey, students, { className }) {
     if ((pre?.surveyId ?? post?.surveyId) !== survey.id) return;
     const dm = domainMeans(survey, st);
     const min = (r) => (r?.activeMs == null ? null : round2(r.activeMs / 60000));
-    lines.push([st.id, st.pseudonym, st.sample ? 'Y' : 'N', st.session?.id, st.session ? className(st.session.classId) : '', st.session?.round, CONSENT_LABELS[consentStatus(st)], survey.title,
+    lines.push([exportCode(st), st.pseudonym, st.sample ? 'Y' : 'N', st.session?.id, st.session ? className(st.session.classId) : '', st.session?.round, CONSENT_LABELS[consentStatus(st)], survey.title,
       pre?.submittedAt, min(pre), post?.submittedAt, min(post),
       ...survey.questions.flatMap((q) => [pre?.answers[q.id], post?.answers[q.id]]),
       ...surveyDomains(survey).flatMap((d) => [dm.pre?.[d.id], dm.post?.[d.id]])].map(csvCell).join(','));

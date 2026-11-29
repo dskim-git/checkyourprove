@@ -1232,6 +1232,15 @@ a.task-row:focus-visible { outline: 3px solid var(--color-focus); outline-offset
 .wordcloud__word[data-level='4'] { font-size: var(--text-xl); color: var(--color-ink); font-weight: var(--display-weight); }
 .wordcloud__word[data-level='5'] { font-size: var(--text-3xl); color: var(--color-ink); font-weight: var(--display-weight); }
 .wordcloud__word:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+/* 연구 분석 > 내려받기 (6-1) */
+.export-list { display: grid; margin: 0; padding: 0; list-style: none; border-top: var(--rule-hair) solid var(--color-rule); }
+.export-row { display: grid; gap: var(--space-xs); justify-items: start; padding-block: var(--space-sm); border-bottom: var(--rule-hair) solid var(--color-rule); }
+.export-row__text { display: grid; gap: var(--space-3xs); }
+.export-row__title { font-weight: var(--display-weight); }
+.export-row__desc { color: var(--color-ink-2); font-size: var(--text-sm); }
+@media (min-width: 40rem) {
+  .export-row { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-md); }
+}
 .answer-list { display: grid; gap: var(--space-xs); margin: 0; padding: 0; list-style: none; }
 .answer-list li { display: grid; gap: var(--space-3xs); padding-bottom: var(--space-xs); border-bottom: var(--rule-hair) solid var(--color-rule); }
 .chart-tip { position: fixed; z-index: var(--z-tooltip); max-width: 18rem; padding: var(--space-2xs) var(--space-sm); border-radius: var(--radius-input); background: var(--color-ink); color: var(--color-on-ink); font-size: var(--text-sm); pointer-events: none; }

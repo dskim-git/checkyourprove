@@ -59,6 +59,12 @@ function serverStudents(inScope) {
     })));
 }
 
+/**
+ * 내려받기(CSV)에 쓰는 학생 표시(6-1, 사용자 결정 2026-11-29): 연구 번호만. 서버 모드의 학생 id('회차id_uid')에는
+ * Firebase uid가 들어 있으므로 CSV에 쓰지 않는다. 예시 학생과 이 브라우저 학생(프로토타입)은 그 id를 쓴다.
+ */
+export const exportCode = (student) => student?.researchId ?? (student?.uid ? '(연구 번호 없음)' : student?.id ?? '');
+
 export const targetKey = (studentId, stage, problemId) => `${studentId}~${stage}~${problemId}`;
 
 /** 채점·분석에 쓸 "AI가 읽은 글": 교사가 고친 글이 있으면 그것(edited에 고친 기록), 없으면 AI가 읽은 글 */

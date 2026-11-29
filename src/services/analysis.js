@@ -8,7 +8,7 @@ import { CHECKLIST_NONE, REVISION_CHECKLIST, methodOptionLabel } from '../data/r
 import { DEFAULT_RUBRIC, GRADED_STAGES, RUBRIC_TOTAL } from '../data/rubric.js';
 import { inkStats } from '../state/inkModel.js';
 import { activeChatTags, getGrading } from '../state/gradingStore.js';
-import { conversationKey, readingFor, targetKey } from '../state/researchRoster.js';
+import { conversationKey, exportCode, readingFor, targetKey } from '../state/researchRoster.js';
 import { className } from '../state/sessionStore.js';
 import { CONSENT_LABELS, consentStatus } from './surveyAnalysis.js';
 import { principleScore } from './principleAnalysis.js';
@@ -255,7 +255,7 @@ const csvCell = (v) => {
 /** 학생 × 명제 한 줄씩. 첫 줄은 한국어 열 이름 */
 export function analysisCsv(analyses, source) {
   const head = [
-    ['학생 id', (a) => a.student.id], ['가명', (a) => a.student.pseudonym], ['예시', (a) => (a.student.sample ? 'Y' : 'N')],
+    ['연구 번호', (a) => exportCode(a.student)], ['가명', (a) => a.student.pseudonym], ['예시', (a) => (a.student.sample ? 'Y' : 'N')],
     ['연구 동의', (a) => CONSENT_LABELS[consentStatus(a.student)]],
     ['원리 활동 정답 수', (a) => principleScore(a.student)?.correct], ['원리 활동 문항 수', (a) => principleScore(a.student)?.total],
     ['세션 id', (a) => a.student.session?.id], ['학급', (a) => (a.student.session ? className(a.student.session.classId) : '')], ['회차', (a) => a.student.session?.round], ['점수 출처', () => sourceLabel(source)],

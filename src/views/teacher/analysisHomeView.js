@@ -16,6 +16,9 @@ import { surveyScale } from '../../data/surveyDefaults.js';
 import { className as classNameOf, sessionLabel } from '../../state/sessionStore.js';
 import { barList, bindChartTips, columns, dotPlot, scatter, splitBar, statTiles, wordCloud } from '../../ui/charts.js';
 import { acceptanceStats, checklistStats, isNoneAnswer, OPEN_QUESTIONS, openAnswers, wordFrequencies } from '../../services/classInsights.js';
+import { aiLogCsv, aiLogRows, chatCsv, chatRows, proofTextCsv, proofTextRows, raterScoreCsv, raterScoreRows } from '../../services/researchExport.js';
+import { fetchAiLogs, hasServerAiLogs } from '../../state/aiLogStore.js';
+import { isFirebase } from '../../state/appMode.js';
 
 const fmt = (v, digits = 1) => (v == null ? '–' : Number(v).toFixed(digits).replace(/\.0$/, ''));
 const signed = (v) => (v == null ? '–' : `${v > 0 ? '+' : ''}${fmt(v)}`);
@@ -84,7 +87,7 @@ export function renderAnalysisHome(root) {
         <h1>연구 분석</h1>
         <p class="lead">채점과 활동 기록으로 학생별 변화를 봅니다. 향상은 최종 증명(4단계) − 나의 증명(1단계), 격차는 AI 증명(2단계) − 나의 증명 점수입니다.</p>
       </header>
-      ${notice('warn', '프로토타입 상태입니다', '이 브라우저의 기록과 예시 학생 기록으로 계산합니다. 1단계를 제출한 학생만 보입니다.')}
+      ${isFirebase ? '' : notice('warn', '프로토타입 상태입니다', '이 브라우저의 기록과 예시 학생 기록으로 계산합니다. 1단계를 제출한 학생만 보입니다.')}
       <section class="panel" aria-labelledby="an-settings">
         <h2 id="an-settings" class="section-title">보기 설정</h2>
         <form class="settings-form grading-settings" data-analysis-settings novalidate>
@@ -130,9 +133,37 @@ export function renderAnalysisHome(root) {
           </table>
         </div>` : '<p class="empty-text">아직 1단계를 제출한 학생이 없습니다.</p>'}
       </section>
+      ${exportSection(pool.included, analyses)}
     </div>`;
     disposeTips = bindChartTips(root);
   };
+
+  /** 내려받기 칸(6-1): 연구 자료 CSV를 한곳에서. 보기 설정을 따르고 연구 번호만 쓴다. */
+  function exportSection(students, analyses) {
+    const surveys = surveysInUse(students);
+    const aiCount = hasServerAiLogs() ? null : aiLogRows(students, null).length;
+    const files = [
+      { id: 'analysis', title: '연구 분석', desc: '학생 × 명제 한 줄. 단계별·기준별 점수, 향상·격차, 확신, 3단계 응답, 대화 요약, 작업 과정, 제출 시각(1단계를 제출한 학생).', count: analyses.reduce((t, a) => t + a.props.length, 0) },
+      { id: 'proofs', title: '증명 원문', desc: '학생 × 명제 × 단계(1·2·4) 한 줄. 증명 글, 필기면 AI가 읽은 글(교사가 고친 글이 있으면 그 글), 고른 증명법, 확신, 입력 방식.', count: proofTextRows(students).length },
+      { id: 'chat', title: '2단계 AI 대화', desc: '메시지 하나에 한 줄. 내용, 질문 분류, 증명 도움 정도, 가드레일, 모델·프롬프트 버전, 채점자마다 대화 태그.', count: chatRows(students).length },
+      { id: 'raters', title: '채점자별 점수', desc: '채점 대상 × 채점자 한 줄. 기준별 점수·합계·완성도·실제 증명법, AI 제안. 통계 프로그램에서 채점자 일치도를 구할 때 씁니다.', count: raterScoreRows(students).length },
+      { id: 'ailog', title: 'AI 요청 기록', desc: hasServerAiLogs() ? '요청 하나에 한 줄. 정한 모델과 실제 모델, 대체 여부, 프롬프트 버전, 토큰, 비용(USD). 누르면 서버 기록을 받아 만듭니다(예시 학생은 학생 기록에서).' : '요청 하나에 한 줄. 모델, 프롬프트 버전, 답 글자 수. 이 모드에서는 학생 기록의 AI 답으로 만들어 토큰·비용이 없습니다.', count: aiCount },
+      ...(surveys.length ? [{ id: 'survey', title: '사전·사후 설문', desc: `학생 한 줄. 문항별 사전·사후 답과 하위 요인 평균. 설문: ${escapeHtml(surveys.find((u) => u.id === surveyPick)?.survey.title ?? surveys[0].survey.title)}`, count: surveys.find((u) => u.id === surveyPick)?.n ?? surveys[0].n }] : []),
+    ];
+    return `<section class="panel" aria-labelledby="an-export">
+      <h2 id="an-export" class="section-title">내려받기</h2>
+      <p class="meta">위 보기 설정을 그대로 따릅니다(포함할 세션: ${escapeHtml(scopeText(getGrading()))}, 예시 학생 포함 여부, 연구 동의). 모든 파일에는 이름·학번 없이 연구 번호만 들어가고, 파일끼리는 연구 번호와 세션 id로 잇습니다. Excel에서 바로 열리는 CSV(UTF-8)입니다.</p>
+      <ul class="export-list" data-export-list>${files.map((f) => `<li class="export-row" data-export-row="${f.id}">
+        <div class="export-row__text">
+          <span class="export-row__title">${f.title}${f.count == null ? '' : ` <span class="meta">${f.count}줄</span>`}</span>
+          <span class="export-row__desc">${f.desc}</span>
+        </div>
+        <button type="button" class="button button--secondary button--small" data-export="${f.id}"${f.count === 0 ? ' disabled' : ''}>CSV 내려받기</button>
+      </li>`).join('')}</ul>
+      <p class="meta">면담 기록 CSV는 <a href="#/teacher/interviews">면담 화면</a>에서 내려받습니다. 연구 번호와 이름·학번을 잇는 연결표는 관리자만 관리자 설정에서 내려받습니다.</p>
+      <p class="meta" role="status" aria-live="polite" data-export-status></p>
+    </section>`;
+  }
 
   function acceptanceSection(analyses) {
     const st = acceptanceStats(analyses);
@@ -331,6 +362,11 @@ export function renderAnalysisHome(root) {
       if (pick) download(surveyCsv(pick.survey, included, { className: classNameOf }), `설문-${new Date().toISOString().slice(0, 10)}.csv`);
       return;
     }
+    const exp = event.target.closest('[data-export]');
+    if (exp) {
+      exportFile(exp.dataset.export, exp);
+      return;
+    }
     if (!event.target.closest('[data-action="csv"]')) return;
     const g = getGrading();
     const source = sourceOf();
@@ -343,6 +379,33 @@ export function renderAnalysisHome(root) {
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
+
+  const today = () => new Date().toISOString().slice(0, 10);
+  async function exportFile(id, button) {
+    const status = root.querySelector('[data-export-status]');
+    const { included } = analysisStudents();
+    if (id === 'analysis') return root.querySelector('[data-action="csv"]')?.click();
+    if (id === 'survey') return root.querySelector('[data-action="survey-csv"]')?.click();
+    if (id === 'proofs') return download(proofTextCsv(included), `증명원문-${today()}.csv`);
+    if (id === 'chat') return download(chatCsv(included), `AI대화-${today()}.csv`);
+    if (id === 'raters') return download(raterScoreCsv(included), `채점자별점수-${today()}.csv`);
+    if (id !== 'ailog') return undefined;
+    // 서버 모드: 포함한 회차의 aiLogs를 받아서 만든다
+    const sessionIds = [...new Set(included.filter((s) => s.uid).map((s) => s.session?.id).filter(Boolean))];
+    button.disabled = true;
+    if (status) status.textContent = 'AI 요청 기록을 받는 중입니다…';
+    try {
+      const logs = hasServerAiLogs() ? await fetchAiLogs(sessionIds) : null;
+      download(aiLogCsv(included, logs), `AI요청기록-${today()}.csv`);
+      const n = aiLogRows(included, logs).length;
+      if (status?.isConnected) status.textContent = `AI 요청 기록 ${n}줄을 내려받았습니다.`;
+    } catch (error) {
+      console.warn('[export] aiLogs', error?.code ?? error);
+      if (status?.isConnected) status.textContent = `AI 요청 기록을 받지 못했습니다${error?.code === 'permission-denied' ? '(권한이 없습니다)' : ''}. 잠시 뒤 다시 눌러 주세요.`;
+    }
+    if (button.isConnected) button.disabled = false;
+    return undefined;
+  }
 
   draw();
   root.addEventListener('change', onChange);
