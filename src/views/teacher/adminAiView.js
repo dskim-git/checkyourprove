@@ -9,15 +9,18 @@
 import { isFirebase } from '../../state/appMode.js';
 import { currentUser } from '../../state/accountStore.js';
 import {
-  loadAiAdmin, loadModelList, resetPrompt, saveAiLimits, saveAiModels, savePrompt,
+  loadAiAdmin, loadModelList, resetPrompt, saveAiLimits, saveAiModels, savePrompt, testAiModel,
 } from '../../state/aiStore.js';
-import { AI_LIMIT_FIELDS, AI_USES, aiLimits, aiModels } from '../../data/aiConfig.js';
+import {
+  AI_LIMIT_FIELDS, AI_PROVIDERS, AI_USES, aiLimits, aiModels, joinModel, splitModel, UPSTAGE_MODELS,
+} from '../../data/aiConfig.js';
 import { notice } from '../../ui/components.js';
 import { escapeHtml, formatDateTime } from '../../ui/dom.js';
 import { chrome, guard } from './adminView.js';
 
 // draft: 저장하기 전에 고친 칸(이름 → 값). 화면이 다시 그려져도 남고, 저장하면 비운다
-const st = { owner: null, data: null, loading: false, error: '', models: null, modelError: '', promptId: 'research', status: '', busy: false, draft: {} };
+// tests: [시험] 결과(칸 이름 → { ok, text })
+const st = { owner: null, data: null, loading: false, error: '', models: null, modelError: '', promptId: 'research', status: '', busy: false, draft: {}, tests: {} };
 const draftOr = (name, value) => (name in st.draft ? st.draft[name] : value);
 
 const usd = (v) => (v == null || Number.isNaN(Number(v)) ? '–' : `$${Number(v).toFixed(Number(v) > 0 && Number(v) < 0.01 ? 4 : 2)}`);
@@ -29,7 +32,7 @@ let redraw = () => {};
 
 async function load({ force = false } = {}) {
   const me = currentUser()?.uid ?? null;
-  if (me !== st.owner) Object.assign(st, { owner: me, data: null, models: null, error: '', modelError: '', draft: {}, status: '', loading: false });
+  if (me !== st.owner) Object.assign(st, { owner: me, data: null, models: null, error: '', modelError: '', draft: {}, tests: {}, status: '', loading: false });
   // 로그인 전(서버 연결 전)에는 부르지 않는다. 로그인하면 화면이 다시 그려지며 다시 온다
   if (!isFirebase || !me || st.loading || (st.data && !force)) return;
   st.loading = true;
@@ -45,15 +48,34 @@ async function load({ force = false } = {}) {
   redraw();
 }
 
+/** 모델 칸의 안내: OpenRouter는 가격, Upstage는 무료 안내 */
+function fieldNote(provider, name) {
+  if (provider === 'upstage') {
+    const m = UPSTAGE_MODELS.find((x) => x.id === name);
+    return `Upstage 직접 · 교사 무료(2027년 3월까지)${m ? ` · ${m.note}` : name ? ' · 목록에 없는 이름이에요' : ''}`;
+  }
+  return price(findModel(name)) || (st.models && name ? '목록에 없는 식별자예요. 철자를 확인하세요.' : '');
+}
+
 function modelsSection(models) {
+  const keys = st.data?.keys ?? { openrouter: true, upstage: false };
   const rows = AI_USES.map((u) => {
     const cur = models[u.id];
     const fieldFor = (kind, saved) => {
-      const value = draftOr(`${u.id}.${kind}`, saved);
+      const base = splitModel(saved);
+      const key = `${u.id}.${kind}`;
+      const provider = draftOr(`${key}.provider`, base.provider);
+      const name = draftOr(key, base.name);
+      const test = st.tests[key];
       return `<div class="field ai-model__field">
-        <label class="field__label" for="am-${u.id}-${kind}">${kind === 'model' ? '기본 모델' : '대체 모델(장애 때)'}</label>
-        <input class="field__input num" id="am-${u.id}-${kind}" name="${u.id}.${kind}" value="${escapeHtml(value ?? '')}" list="ai-model-list" autocomplete="off" spellcheck="false" inputmode="url">
-        <p class="meta" data-price-for="${u.id}.${kind}">${escapeHtml(price(findModel(value)))}</p>
+        <span class="field__label" id="am-${u.id}-${kind}-label">${kind === 'model' ? '기본 모델' : '대체 모델(장애 때)'}</span>
+        <div class="ai-model__pick">
+          <select class="field__select" name="${key}.provider" aria-label="${escapeHtml(u.label)} ${kind === 'model' ? '기본' : '대체'} 모델 제공처">${AI_PROVIDERS.map((pv) => `<option value="${pv.id}"${pv.id === provider ? ' selected' : ''}>${escapeHtml(pv.label)}${keys[pv.id] ? '' : ' (키 없음)'}</option>`).join('')}</select>
+          <input class="field__input num" id="am-${u.id}-${kind}" name="${key}" value="${escapeHtml(name ?? '')}" list="${provider === 'upstage' ? 'ai-upstage-list' : 'ai-model-list'}" autocomplete="off" spellcheck="false" inputmode="url" aria-labelledby="am-${u.id}-${kind}-label">
+          <button type="button" class="button button--ghost" data-ai-test="${key}"${st.busy ? ' disabled' : ''}>시험</button>
+        </div>
+        <p class="meta" data-price-for="${key}">${escapeHtml(fieldNote(provider, name))}</p>
+        ${test ? `<p class="ai-model__test ${test.ok ? 'is-ok' : 'is-bad'}" role="status">${escapeHtml(test.text)}</p>` : ''}
       </div>`;
     };
     return `<fieldset class="ai-model">
@@ -63,11 +85,12 @@ function modelsSection(models) {
       </fieldset>`;
   }).join('');
   const list = st.models ? `<datalist id="ai-model-list">${st.models.map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(`${m.name} · ${price(m)}`)}</option>`).join('')}</datalist>` : '';
+  const upList = `<datalist id="ai-upstage-list">${UPSTAGE_MODELS.map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(`${m.name} · ${m.note}`)}</option>`).join('')}</datalist>`;
   return `<section class="panel" aria-labelledby="ai-models-heading">
       <h2 id="ai-models-heading" class="section-title">용도별 모델</h2>
-      <p class="meta">OpenRouter 모델 식별자(예: anthropic/claude-sonnet-5.5)를 쓰거나 목록에서 고르세요. 연구용 모델은 <strong>새로 만드는 회차부터</strong> 적용되고, 이미 만든 회차는 만들 때의 모델을 그대로 씁니다(장애 때만 대체 모델).</p>
+      <p class="meta">용도마다 제공처(OpenRouter 또는 Upstage)와 모델을 고르세요. OpenRouter는 키에 허용해 둔 모델만 쓸 수 있으니 [시험]으로 먼저 확인하세요. 기본 모델과 대체 모델은 제공처가 달라도 됩니다. 연구용 모델은 <strong>새로 만드는 회차부터</strong> 적용되고, 이미 만든 회차는 만들 때의 모델을 그대로 씁니다(장애 때만 대체 모델).</p>
       ${st.modelError ? notice('warn', 'OpenRouter 모델 목록을 받지 못했어요', `${st.modelError} 식별자를 직접 쓸 수 있어요.`) : ''}
-      ${list}
+      ${list}${upList}
       <form class="settings-form" data-ai-models novalidate>
         ${rows}
         <div class="field"><label class="field__label" for="am-reason">바꾸는 까닭(기록에 남음, 고르지 않아도 됨)</label>
@@ -149,7 +172,10 @@ function pageHtml() {
   }
   const d = st.data;
   const today = d.today ?? {};
-  return `${d.hasKey ? '' : notice('warn', 'OpenRouter 키가 없어요', '서버 환경 변수 OPENROUTER_API_KEY가 없어 지금은 더미 AI로 답합니다. 키를 넣으면(로컬 .env.local, Vercel 환경 변수) 실제 AI로 바뀝니다.')}
+  const keys = d.keys ?? { openrouter: d.hasKey, upstage: false };
+  return `${keys.openrouter || keys.upstage ? '' : notice('warn', 'AI 키가 없어요', '서버 환경 변수 OPENROUTER_API_KEY, UPSTAGE_API_KEY가 모두 없어 지금은 더미 AI로 답합니다. 키를 넣으면(로컬 .env.local, Vercel 환경 변수) 실제 AI로 바뀝니다.')}
+    ${keys.openrouter && !keys.upstage ? notice('info', 'Upstage 키가 없어요', 'UPSTAGE_API_KEY가 없어 Upstage 모델은 건너뛰고 다른 모델(대체 모델)로 답합니다.') : ''}
+    ${keys.upstage && !keys.openrouter ? notice('info', 'OpenRouter 키가 없어요', 'OPENROUTER_API_KEY가 없어 OpenRouter 모델은 건너뛰고 Upstage 모델로만 답합니다.') : ''}
     <section class="panel ai-today" aria-labelledby="ai-today-heading">
       <div class="section-head"><h2 id="ai-today-heading" class="section-title">오늘 사용량</h2><button type="button" class="button button--ghost" data-ai-reload>새로 고침</button></div>
       <p><span class="num">${Number(today.calls ?? 0)}</span>회 · 비용 <strong class="num">${usd(today.costUsd ?? 0)}</strong> / 하루 상한 <span class="num">${usd(d.limits.dailyBudgetUsd)}</span> <span class="meta">(${escapeHtml(today.date ?? '')}, 한국 시간)</span></p>
@@ -188,9 +214,13 @@ export function renderAdminAi(root) {
     st.busy = true;
     if (form.matches('[data-ai-models]')) {
       const models = {};
-      AI_USES.forEach(({ id }) => { models[id] = { model: String(fd.get(`${id}.model`) ?? '').trim(), fallback: String(fd.get(`${id}.fallback`) ?? '').trim() }; });
+      const val = (key) => {
+        const name = String(fd.get(key) ?? '').trim();
+        return name ? joinModel(String(fd.get(`${key}.provider`) ?? 'openrouter'), name) : '';
+      };
+      AI_USES.forEach(({ id }) => { models[id] = { model: val(`${id}.model`), fallback: val(`${id}.fallback`) }; });
       const r = await saveAiModels(models, { reason: String(fd.get('reason') ?? ''), source: 'manual' });
-      done(r, r?.changed ? `모델 ${r.changed}개를 바꾸었습니다.` : '바뀐 모델이 없어요.', '#ai-models-heading', [...AI_USES.flatMap(({ id }) => [`${id}.model`, `${id}.fallback`]), 'reason']);
+      done(r, r?.changed ? `모델 ${r.changed}개를 바꾸었습니다.` : '바뀐 모델이 없어요.', '#ai-models-heading', [...AI_USES.flatMap(({ id }) => [`${id}.model`, `${id}.fallback`, `${id}.model.provider`, `${id}.fallback.provider`]), 'reason']);
     } else if (form.matches('[data-ai-limits]')) {
       const limits = Object.fromEntries(AI_LIMIT_FIELDS.map((f) => [f.id, Number(fd.get(f.id))]));
       done(await saveAiLimits(limits), '요청 한도를 저장했습니다.', '#ai-limits-heading', AI_LIMIT_FIELDS.map((f) => f.id));
@@ -207,6 +237,24 @@ export function renderAdminAi(root) {
       await refresh({ force: true });
       return;
     }
+    const test = event.target.closest('[data-ai-test]');
+    if (test) {
+      const key = test.dataset.aiTest;
+      const form = test.closest('form');
+      const name = form.elements[key].value.trim();
+      const provider = form.elements[`${key}.provider`].value;
+      if (!name) return;
+      st.tests[key] = { ok: true, text: '시험하는 중…' };
+      redraw();
+      const r = await testAiModel(joinModel(provider, name));
+      const t = r?.test;
+      st.tests[key] = r?.error ? { ok: false, text: `시험하지 못했어요: ${r.error}` }
+        : t?.ok ? { ok: true, text: `됩니다 · ${t.model} · ${(t.ms / 1000).toFixed(1)}초 · 답 "${t.text}"` }
+          : { ok: false, text: `안 됩니다 · ${t?.error ?? '알 수 없는 오류'}` };
+      redraw();
+      root.querySelector(`[data-ai-test="${key}"]`)?.focus();
+      return;
+    }
     const reset = event.target.closest('[data-ai-reset]');
     if (reset && !st.busy) {
       if (!window.confirm('이 프롬프트를 기본 지침으로 되돌릴까요? 고친 판은 바꾼 기록에 남습니다.')) return;
@@ -221,6 +269,12 @@ export function renderAdminAi(root) {
       st.promptId = t.value;
       draw('#ap-pick');
     }
+    // 제공처를 바꾸면 고르기 목록(datalist)과 안내가 바뀐다
+    if (/\.provider$/.test(t.name) && t.closest('[data-ai-models]')) {
+      st.draft[t.name] = t.value;
+      delete st.tests[t.name.replace(/\.provider$/, '')];
+      draw(`[name="${t.name}"]`);
+    }
   };
   // 모델 식별자를 고치면 그 자리의 가격을 바로 보여 준다
   const onInput = (event) => {
@@ -229,7 +283,7 @@ export function renderAdminAi(root) {
     if (t.name === 'template' && t.closest?.('[data-ai-prompt]')) st.draft[`prompt.${t.form.elements.id.value}`] = t.value;
     if (!t.closest?.('[data-ai-models]') || !/\.(model|fallback)$/.test(t.name)) return;
     const out = root.querySelector(`[data-price-for="${t.name}"]`);
-    if (out) out.textContent = price(findModel(t.value.trim())) || (st.models && t.value.trim() ? '목록에 없는 식별자예요. 철자를 확인하세요.' : '');
+    if (out) out.textContent = fieldNote(t.form.elements[`${t.name}.provider`]?.value ?? 'openrouter', t.value.trim());
   };
 
   draw();

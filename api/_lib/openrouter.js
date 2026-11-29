@@ -49,8 +49,12 @@ export async function chatCompletion({ models, messages, maxTokens, temperature 
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok || data.error) throw new AiError('upstream', `${res.status} ${data.error?.message ?? ''}`.trim());
-  const text = String(data.choices?.[0]?.message?.content ?? '').trim();
-  if (!text) throw new AiError('empty', 'empty answer');
+  const choice = data.choices?.[0];
+  const content = choice?.message?.content;
+  // 본문이 조각 배열로 오는 모델도 있다
+  const text = (Array.isArray(content) ? content.map((c) => (typeof c === 'string' ? c : c?.text ?? '')).join('') : String(content ?? '')).trim();
+  // 추론 모델은 토큰을 추론에 다 쓰면 본문이 빌 수 있다(finish_reason 'length'). 부르는 쪽이 토큰을 늘려 다시 부른다
+  if (!text) throw new AiError('empty', `empty answer (finish ${choice?.finish_reason ?? '?'}, ${data.model ?? list[0]})`);
   const u = data.usage ?? {};
   return {
     text,

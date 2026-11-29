@@ -852,7 +852,13 @@ a.prop-tabs__item:active { translate: 0 2px; }
 .ai-model__title { padding: 0 var(--space-2xs); font-weight: var(--display-weight); }
 .ai-model__fields { display: grid; gap: var(--space-sm); }
 @media (min-width: 720px) { .ai-model__fields { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
-.ai-model__field .field__input { width: 100%; }
+.ai-model__pick { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-xs); align-items: center; }
+.ai-model__pick .field__select { grid-column: 1 / -1; width: 100%; }
+@media (min-width: 1100px) { .ai-model__pick { grid-template-columns: 9.5rem minmax(0, 1fr) auto; } .ai-model__pick .field__select { grid-column: auto; } }
+.ai-model__pick .field__input { width: 100%; min-width: 0; }
+.ai-model__test { font-size: var(--text-sm); overflow-wrap: anywhere; }
+.ai-model__test.is-ok { color: var(--color-success); }
+.ai-model__test.is-bad { color: var(--color-error); }
 .ai-limits { display: grid; gap: var(--space-sm); }
 @media (min-width: 720px) { .ai-limits { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ai-limits > p { grid-column: 1 / -1; } }
 .ai-prompt__text { width: 100%; min-height: 16rem; font-family: var(--font-outlier); font-size: var(--text-sm); line-height: 1.6; }

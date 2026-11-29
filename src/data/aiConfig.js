@@ -2,6 +2,9 @@
 // - 모델은 코드에 고정하지 않고 관리자 설정 > AI에서 용도별로 고른다(OpenRouter 모델 식별자). 아래는 처음 값일 뿐이다.
 // - 연구용 모델은 회차를 만들 때 회차에 고정한다(장애 때만 대체 모델).
 // - 요청 한도는 관리자가 정하고, 교사는 학급마다 관리자가 정한 최대치 안에서 바꾼다.
+// - 제공처(2026-11-29 사용자 결정): OpenRouter(OPENROUTER_API_KEY) 또는 Upstage 직접(UPSTAGE_API_KEY, 교사 무료 2027년 3월까지).
+//   Upstage 모델은 'upstage:solar-pro-4'처럼 앞에 'upstage:'를 붙여 저장한다(OpenRouter의 'upstage/…'와 다름).
+// - 처음 값은 관리자가 OpenRouter 키에 허용해 둔 모델(Claude Haiku 5.5, Qwen4 Max, GPT-6.1 Sol, Gemini 4 Hydrogen, Muse Spark 1.3) 안에서 골랐다.
 
 export const AI_USES = [
   { id: 'research', label: '연구용', desc: 'AI와 탐구하기 2단계 대화. 회차를 만들 때의 모델이 그 회차에 고정됩니다.' },
@@ -12,12 +15,29 @@ export const AI_USES = [
 ];
 
 export const AI_MODEL_DEFAULTS = {
-  research: { model: 'anthropic/claude-sonnet-5.5', fallback: 'openai/gpt-6.2-sol' },
-  practice: { model: 'anthropic/claude-haiku-5.5', fallback: 'openai/gpt-6-luna' },
-  teacher: { model: 'anthropic/claude-haiku-5.5', fallback: 'openai/gpt-6-luna' },
-  flawed: { model: 'anthropic/claude-sonnet-5.5', fallback: 'openai/gpt-6.2-sol' },
-  advisor: { model: 'anthropic/claude-sonnet-5.5', fallback: 'openai/gpt-6.2-sol' },
+  research: { model: 'openai/gpt-6.1-sol', fallback: 'google/gemini-4-hydrogen' },
+  practice: { model: 'anthropic/claude-haiku-5.5', fallback: 'qwen/qwen4-max' },
+  teacher: { model: 'anthropic/claude-haiku-5.5', fallback: 'qwen/qwen4-max' },
+  flawed: { model: 'openai/gpt-6.1-sol', fallback: 'google/gemini-4-hydrogen' },
+  advisor: { model: 'google/gemini-4-hydrogen', fallback: 'openai/gpt-6.1-sol' },
 };
+
+export const AI_PROVIDERS = [
+  { id: 'openrouter', label: 'OpenRouter', env: 'OPENROUTER_API_KEY' },
+  { id: 'upstage', label: 'Upstage', env: 'UPSTAGE_API_KEY', note: '교사 대상 무료(2027년 3월까지). 그 뒤에는 요금이 붙으니 다시 고르세요.' },
+];
+// Upstage 채팅 모델(공식 문서 2026-11, 모델 목록 API가 없어 여기에 둔다). -contributor는 요청·답을 학습에 쓰므로 넣지 않는다(학생 자료).
+export const UPSTAGE_MODELS = [
+  { id: 'solar-pro-4', name: 'Solar Pro 4', note: '큰 모델, 512K 문맥' },
+  { id: 'solar-mini-4', name: 'Solar Mini 4', note: '작고 빠름' },
+  { id: 'solar-mini-4-5-preview', name: 'Solar Mini 4.5 (미리보기)', note: '2026-12-03부터 solar-mini-4-5로 넘어감' },
+];
+const UPSTAGE_PREFIX = 'upstage:';
+/** 저장된 모델 값 → { provider, name } */
+export const splitModel = (id) => (String(id ?? '').startsWith(UPSTAGE_PREFIX)
+  ? { provider: 'upstage', name: String(id).slice(UPSTAGE_PREFIX.length) }
+  : { provider: 'openrouter', name: String(id ?? '') });
+export const joinModel = (provider, name) => (provider === 'upstage' ? `${UPSTAGE_PREFIX}${name}` : String(name));
 
 export const AI_LIMIT_DEFAULTS = {
   researchPerDay: 60, // 학생 1명이 하루에 보낼 수 있는 연구 모드 메시지
@@ -52,8 +72,13 @@ export function classDailyLimit(key, limits, classLimits) {
   return Math.min(Math.round(want), Math.round(base * limits.classMaxMultiplier));
 }
 
-/** OpenRouter 모델 식별자 모양(제공자/이름, 뒤에 :변형) */
-export const isModelId = (id) => /^[a-z0-9][\w.-]*\/[\w.:-]+$/i.test(String(id ?? '')) && String(id).length <= 120;
+/** 모델 값 모양: OpenRouter '제공자/이름(:변형)' 또는 Upstage 'upstage:이름' */
+export function isModelId(id) {
+  const s = String(id ?? '');
+  if (s.length > 120) return false;
+  const { provider, name } = splitModel(s);
+  return provider === 'upstage' ? /^[a-z0-9][\w.-]*$/i.test(name) : /^[a-z0-9][\w.-]*\/[\w.:-]+$/i.test(name);
+}
 
 /** 한국 날짜(하루 한도를 세는 기준) 'YYYY-MM-DD' */
 export const kstDate = (d = new Date()) => new Date(d.getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10);

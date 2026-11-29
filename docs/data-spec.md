@@ -173,6 +173,7 @@
 - 회차를 지우거나 계정을 "탐구 기록도 지우기"로 지우면 서버가 녹음 파일과 정보도 지운다. 보관 기한이 지나도 자동으로 지우지 않는다(6절).
 
 5-1에서 확정한 것(2026-11-29, `api/ai.js`, `firestore.rules`)
+- 모델 값은 OpenRouter 식별자('openai/gpt-6.1-sol') 또는 Upstage 직접('upstage:solar-pro-4').
 - `settings/ai` = { models: {용도: {model, fallback}}, limits: {researchPerDay, practicePerDay, teacherPerDay, maxChars, maxOutputTokens, dailyBudgetUsd, classMaxMultiplier}, updatedAt }. 서버만 쓰고 교사·관리자가 읽음.
 - `settings/prompts` = { overrides: {프롬프트 id: {version, template, editedAt, by}} }. 서버만(관리자는 서버 함수로 봄). 기본값은 `api/_lib/prompts.js`.
 - `aiHistory/{자동}` = { at, by(연구 번호), kind('model'|'limits'|'prompt'), use·from·to·source·reason 또는 id·version·template }. 서버만.

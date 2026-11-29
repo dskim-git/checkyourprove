@@ -3,7 +3,8 @@
 //
 // 브라우저는 OpenRouter를 직접 부르지 않는다. 이 함수가 사용자·권한·활동 상태·요청 한도를 확인하고, 시스템 지침(프롬프트)을
 // 서버에서 조립해 OpenRouter를 부른 뒤, 실제 입력·답·모델·프롬프트 버전·토큰·비용을 서버만 쓰는 기록에 남긴다(AGENTS.md 4절).
-// OPENROUTER_API_KEY가 없으면 더미 AI(services/mockAiService.js)로 답한다(모델 'mock').
+// 제공처: OpenRouter(OPENROUTER_API_KEY) 또는 Upstage 직접(UPSTAGE_API_KEY, 모델 값 'upstage:이름'). api/_lib/llm.js가 가려 부른다.
+// 부를 수 있는 모델(키가 있는 제공처)이 없으면 더미 AI(services/mockAiService.js)로 답한다(모델 'mock').
 //
 // Firestore (모두 서버만 씀)
 //   settings/ai                 { models: {용도: {model, fallback}}, limits: {...}, updatedAt }   교사·관리자가 읽음
@@ -15,9 +16,10 @@
 //   sessions/{회차}/aiLogs/{자동} 연구 모드 대화 기록(담당 교사·관리자가 읽음)
 
 import { db, fieldValue, handler, HttpError } from './_lib/server.js';
-import { chatCompletion, hasOpenRouterKey, listModels, AiError } from './_lib/openrouter.js';
+import { listModels, AiError } from './_lib/openrouter.js';
+import { complete, providerKeys, testModel } from './_lib/llm.js';
 import { activePrompt, PROMPT_DEFAULTS, PROMPT_IDS, renderPrompt } from './_lib/prompts.js';
-import { AI_LIMIT_FIELDS, AI_USES, aiLimits, aiModels, CLASS_LIMIT_KEYS, classDailyLimit, isModelId, kstDate } from '../src/data/aiConfig.js';
+import { AI_LIMIT_FIELDS, AI_USES, aiLimits, aiModels, CLASS_LIMIT_KEYS, classDailyLimit, isModelId, kstDate, UPSTAGE_MODELS } from '../src/data/aiConfig.js';
 import { getProblem } from '../src/data/problems/index.js';
 import { BEYOND_CURRICULUM, CURRICULUM_SCOPE } from '../src/data/curriculum.js';
 import { beyondCurriculum, classifyStudentMessage, guardReply, GUARDRAIL_VERSION } from '../src/services/researchGuardrails.js';
@@ -136,16 +138,16 @@ async function researchChat({ token, body }) {
   let answer;
   let retried = false;
   try {
-    if (!hasOpenRouterKey()) {
+    const models = [fixed.model, fixed.fallback];
+    answer = await complete({ models, messages, maxTokens: limits.maxOutputTokens });
+    if (!answer) {
       const mock = await mockResearchChat({ input: { propositionId: problem.id, messages: turns } });
       answer = { text: mock.text, model: 'mock', usage: { promptTokens: 0, completionTokens: 0, costUsd: 0 } };
     } else {
-      const models = [fixed.model, fixed.fallback];
-      answer = await chatCompletion({ models, messages, maxTokens: limits.maxOutputTokens });
       // 답에 교육과정 밖 표현이 있으면 한 번 다시 만든다
       if (beyondCurriculum(answer.text, problem).length) {
         retried = true;
-        const again = await chatCompletion({
+        const again = await complete({
           models,
           maxTokens: limits.maxOutputTokens,
           messages: [...messages, { role: 'assistant', content: answer.text }, { role: 'user', content: `(시스템 안내) 방금 답에 교육과정 밖의 개념(${beyondCurriculum(answer.text, problem).join(', ')})이 들어 있어요. 규칙 3·4에 맞게 범위 안의 개념만으로 다시 답하세요.` }],
@@ -188,7 +190,8 @@ async function adminAction(action, { token, body }) {
       ]);
       return {
         ok: true,
-        hasKey: hasOpenRouterKey(),
+        hasKey: providerKeys().openrouter,
+        keys: providerKeys(),
         ...settings,
         prompts: PROMPT_IDS.map((id) => {
           const d = PROMPT_DEFAULTS[id];
@@ -200,10 +203,18 @@ async function adminAction(action, { token, body }) {
     }
     case 'models':
       try {
-        return { ok: true, models: await listModels() };
+        return { ok: true, models: await listModels(), upstage: UPSTAGE_MODELS };
       } catch {
         throw new HttpError(502, 'OpenRouter 모델 목록을 받지 못했어요. 잠시 뒤 다시 해 보세요.');
       }
+    case 'testModel': {
+      // 그 모델 하나에 짧은 질문을 보내 실제로 되는지 본다(키에 허용되지 않은 모델 등을 미리 알기)
+      const id = String(body.model ?? '').trim();
+      if (!isModelId(id)) throw new HttpError(400, '모델 식별자가 올바르지 않아요.');
+      const r = await testModel(id);
+      if (r.ok) await addDaily(r.usage);
+      return { ok: true, test: r };
+    }
     case 'saveAiModels': {
       const before = (await aiSettings()).models;
       const next = { ...before };

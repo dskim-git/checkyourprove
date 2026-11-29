@@ -37,6 +37,8 @@ export const askResearchAi = ({ sessionId, propositionId, messages }) => call('r
 // 관리자 설정 > AI
 export const loadAiAdmin = () => call('aiAdmin');
 export const loadModelList = () => call('models');
+/** 모델 하나에 짧은 질문을 보내 되는지 본다(관리자) */
+export const testAiModel = (model) => call('testModel', { model });
 export const saveAiModels = (models, extra = {}) => call('saveAiModels', { models, ...extra });
 export const saveAiLimits = (limits) => call('saveAiLimits', { limits });
 export const savePrompt = (id, template, note = '') => call('savePrompt', { id, template, note });
