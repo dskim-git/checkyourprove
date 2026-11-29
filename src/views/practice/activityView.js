@@ -10,6 +10,8 @@ import { escapeHtml } from '../../ui/dom.js';
 import { icons } from '../../ui/icons.js';
 import { breadcrumb, notice, propositionBlock, renderNotFound } from '../../ui/components.js';
 import { practiceHref } from './practiceParts.js';
+import { isVerifiedPass, verifiedMode, verifyAnswerPasses } from '../../state/verifiedStore.js';
+import { ANSWER_LEVELS } from '../../services/practiceVerify.js';
 import { certifiedLevelCount } from '../../state/practiceProgress.js';
 import { methodBadge, tierPips } from '../../ui/badges.js';
 import { MAX_TIER, tierOf, toTier } from '../../data/badges.js';
@@ -54,6 +56,7 @@ export function renderActivity(root, [methodId, levelId, problemId]) {
   const activity = ACTIVITIES[level.id];
   let attempt = getOrCreateAttempt(level.id, problem, () => activity.createData(problem));
   let cleanupActivity = null;
+  let verifyState = null; // 5-3b: 'checking' | 'offline' | 'refused' | 'done'
   let justCertified = false;
   let confetti = null;
 
@@ -92,6 +95,15 @@ export function renderActivity(root, [methodId, levelId, problemId]) {
       const before = isCertified(method.id, level.id);
       finishAttempt(attempt, { passed, score });
       justCertified = !before && isCertified(method.id, level.id);
+      // 서버 모드(5-3b): 1~3단계는 서버에 확인을 요청하고, 확인되면 인증·배지를 다시 센다
+      if (passed && verifiedMode() && ANSWER_LEVELS.includes(level.id) && !isVerifiedPass(level.id, problem.id)) {
+        verifyState = 'checking';
+        verifyAnswerPasses([{ levelId: level.id, problemId: problem.id }]).then((r) => {
+          verifyState = r?.error ? 'offline' : r?.verified?.length ? 'done' : 'refused';
+          justCertified = !before && isCertified(method.id, level.id);
+          if (root.isConnected && attempt.status !== 'in-progress') draw({ focusResult: false, celebrateNow: false });
+        });
+      } else verifyState = null;
       draw({ focusResult: true, celebrateNow: passed });
     },
   };
@@ -104,7 +116,10 @@ export function renderActivity(root, [methodId, levelId, problemId]) {
       ? ` "${level.title}" 단계를 인증했습니다.${nextLevel ? ` 다음 단계 "${nextLevel.title}"${subjectParticle(nextLevel.title)} 열렸습니다.` : ' 이 증명법의 모든 단계를 인증했습니다.'}`
       : '';
     const passed = attempt.status === 'passed';
-    const banner = `<p class="result-box__body">${escapeHtml(passed
+    const verifyNote = passed && verifiedMode() && !isVerifiedPass(level.id, problem.id)
+      ? `<p class="meta verify-note" role="status">${!ANSWER_LEVELS.includes(level.id) ? '이 통과는 서버의 AI 점검을 모두 거치지 않아(예시를 본 단계 등) 인증에 넣지 않았어요. 다시 풀면 인증돼요.' : verifyState === 'offline' ? '인터넷이 연결되면 서버가 이 통과를 확인해 인증에 넣어요.' : verifyState === 'refused' ? '서버가 이 통과를 확인하지 못했어요. 다시 풀어 보세요.' : '서버가 통과를 확인하는 중이에요. 확인되면 인증과 배지에 들어가요.'}</p>`
+      : '';
+    const banner = `${verifyNote}<p class="result-box__body">${escapeHtml(passed
       ? certText.trim() || '잘했어요! 내 풀이는 아래에서 열어 볼 수 있습니다.'
       : failReason())}</p>`;
     const tierNow = certifiedLevelCount(method.id);

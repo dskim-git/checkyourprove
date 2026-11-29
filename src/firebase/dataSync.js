@@ -6,6 +6,8 @@
 // 쓰기: 연구 기록·연습 기록은 잠시 모았다가(1.2초) 바뀐 문서만 쓴다. 필기는 칸마다 ink 문서(JSON 글)로 나눠 1MB 제한을 피하고,
 //   제출과 함께 쓸 때 보안 규칙에 막히지 않게 필기를 먼저, 기록 본문을 나중에 쓴다. 화면을 떠날 때(pagehide) 바로 쓴다.
 
+import { applyRemoteVerified, resetVerified, retryUnverified, setVerifiedBackend } from '../state/verifiedStore.js';
+import { listAttempts } from '../state/attemptStore.js';
 import { applyRemoteAiSettings, setAiBackend } from '../state/aiStore.js';
 import {
   collection, deleteDoc, doc, getDoc, getDocs, onSnapshot, query, setDoc, updateDoc, where, writeBatch,
@@ -235,6 +237,7 @@ function syncRecordListeners(sessionIds) {
 // ── 시작·갱신 ──
 
 function stop() {
+  resetVerified();
   stopTeacherSync();
   stopRecordingSync();
   unsubs.forEach((u) => u());
@@ -266,6 +269,14 @@ function connectBackends() {
   // 5-1: AI 요청은 서버 함수(api/ai.js). 읽기·요청은 실패해도 화면이 오류를 보여 준다
   setAiBackend({
     fetch: (action, payload) => (ctx ? ctx.api('/api/ai', action, payload).catch((error) => ({ error: error.message })) : Promise.resolve({ error: '로그인이 필요해요.' })),
+  });
+  // 5-3b: 1~3단계 통과의 서버 확인. 서버는 Firestore의 연습 기록을 읽으므로 먼저 저장을 끝낸다
+  setVerifiedBackend({
+    verify: async (items) => {
+      if (!ctx) return { error: '로그인이 필요해요.' };
+      await flush();
+      return ctx.api('/api/practice', 'verify', { items }).catch((error) => ({ error: error.message }));
+    },
   });
   setResearchBackend({
     loadOwn: (id) => { loadOwn(id); },
@@ -326,6 +337,14 @@ export function updateDataSync(next, selfUser) {
     emit();
   }, fail('개인정보 요청')));
 
+  // 확인된 통과(5-3b): 인증·배지는 이것으로만 센다
+  first.push(new Promise((resolve) => {
+    unsubs.push(onSnapshot(doc(db, 'practiceVerified', ctx.uid), (snap) => {
+      applyRemoteVerified(snap.exists() ? snap.data() : {});
+      emit();
+      resolve();
+    }, (e) => { fail('인증 기록')(e); resolve(); }));
+  }));
   // 연습 기록
   first.push(getDocs(collection(db, 'practice', ctx.uid, 'attempts')).then((snap) => {
     applyRemoteAttempts(Object.fromEntries(snap.docs.map((d) => [d.id, d.data()])));
@@ -365,6 +384,8 @@ export function updateDataSync(next, selfUser) {
   // 첫 값이 오면(또는 6초 뒤) 진행 중 세션의 내 기록까지 기다린다
   const timeout = new Promise((r) => setTimeout(r, 6000));
   ready = Promise.race([Promise.all(first), timeout]).then(() => {
+    // 연결이 끊겨 확인받지 못한 1~3단계 통과를 다시 요청한다(5-3b)
+    retryUnverified(listAttempts()).then((r) => { if (r?.verified?.length) emit(); });
     const active = getSessions().activeSessionId;
     return active ? Promise.race([loadOwn(active), new Promise((r) => setTimeout(r, 4000))]) : null;
   });

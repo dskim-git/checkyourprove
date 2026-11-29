@@ -6,6 +6,7 @@
 
 import { askPracticeAi, usesServerAi } from '../state/aiStore.js';
 import * as mock from './mockProofChecker.js';
+import { markVerifiedLocal } from '../state/verifiedStore.js';
 
 const payload = (request) => {
   const i = request.input ?? {};
@@ -18,6 +19,7 @@ const payload = (request) => {
     tries: i.tries,
     studentProof: i.studentProof,
     round: i.round,
+    missing: request.missing,
   };
 };
 
@@ -27,6 +29,7 @@ async function viaServer(action, request) {
   // 요청 기록(attempt.requestLog)에 실제 모델·프롬프트 버전을 남긴다
   request.model = r.model;
   request.promptVersion = r.promptVersion;
+  if (r.verified) markVerifiedLocal(r.verified); // 5-3b: 서버가 이 활동의 통과를 기록함
   return { ...r.result, model: r.model, promptVersion: r.promptVersion, ...(r.fallback ? { fallback: r.fallback } : {}) };
 }
 

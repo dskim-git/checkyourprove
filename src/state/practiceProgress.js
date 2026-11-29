@@ -5,6 +5,10 @@ import { problemsByMethod } from '../data/problems/index.js';
 import { METHODS } from '../data/methods.js';
 import { practiceSettings } from './practiceSettings.js';
 import { findAttempt } from './attemptStore.js';
+import { isVerifiedPass, verifiedMode } from './verifiedStore.js';
+
+/** 인증에 세는 통과: 서버 모드는 서버가 확인한 통과(5-3b), 아니면 학생 기기의 통과 */
+export const countsAsPass = (levelId, problemId) => (verifiedMode() ? isVerifiedPass(levelId, problemId) : Boolean(findAttempt(levelId, problemId)?.passedAt));
 
 export function requiredClears(methodId) {
   const total = problemsByMethod(methodId).length;
@@ -20,7 +24,10 @@ export function problemStatus(levelId, problemId) {
 export function attemptStatus(attempt) {
   if (!attempt) return { state: 'new', label: '시작 전', action: '시작하기' };
   if (attempt.passedAt && attempt.status !== 'in-progress') {
-    return { state: 'passed', label: attempt.score != null ? `통과 ${attempt.score}점` : '통과', action: '다시 보기' };
+    const label = attempt.score != null ? `통과 ${attempt.score}점` : '통과';
+    // 서버 모드: 서버가 아직 확인하지 않은 통과는 인증에 세지 않는다(5-3b)
+    const checking = verifiedMode() && !isVerifiedPass(attempt.levelId, attempt.problemId);
+    return { state: 'passed', label: checking ? `${label} · 인증 확인 중` : label, action: '다시 보기', checking };
   }
   if (attempt.status === 'ended') {
     return { state: 'ended', label: attempt.score != null ? `미통과 ${attempt.score}점` : '미통과', action: '다시 보기' };
@@ -30,7 +37,7 @@ export function attemptStatus(attempt) {
 }
 
 export function clearedCount(methodId, levelId) {
-  return problemsByMethod(methodId).filter((problem) => findAttempt(levelId, problem.id)?.passedAt).length;
+  return problemsByMethod(methodId).filter((problem) => countsAsPass(levelId, problem.id)).length;
 }
 
 export function isCertified(methodId, levelId) {

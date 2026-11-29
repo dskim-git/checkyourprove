@@ -78,6 +78,7 @@ export default {
       for (const index of data.missing) {
         const previousSteps = problem.steps.slice(0, index).map((step, i) => (data.missing.includes(i) ? data.answers[i] : stepText(step)));
         const request = buildStepCheckRequest({ problem, levelId: 'fill-steps', stepIndex: index, studentStep: data.answers[index], previousSteps, tries: data.tries });
+        request.missing = data.missing; // 5-3b: 서버가 비운 두 단계를 모두 통과했는지 센다
         ctx.logRequest(request);
         data.feedback[index] = await requestStepCheck(request);
         if (data.feedback[index].error) break; // 서버가 답하지 못함(한도·연결): 나머지는 부르지 않는다

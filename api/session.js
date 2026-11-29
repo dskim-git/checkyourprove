@@ -19,6 +19,7 @@ import { db, deleteRecordingFiles, fieldValue, handler, HttpError } from './_lib
 import { addClassStudentsToSession, assignWaitingStudents } from './_lib/classes.js';
 import { homeroomKey, homeroomName } from '../src/data/studentNo.js';
 import { aiModels } from '../src/data/aiConfig.js';
+import { getProblem } from '../src/data/problems/index.js';
 
 const CODE_ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
 const DEFAULT_PROPOSITIONS = ['research-cube-remainder', 'research-square-odd', 'research-coprime-odd']; // data/classroom.js와 같게
@@ -319,8 +320,17 @@ async function classPracticeBoard(token, classId) {
   const admin = token.role === 'admin';
   const students = await Promise.all(learners.map(async (d, i) => {
     const u = d.data();
+    // 5-3b: 인증은 서버가 확인한 통과로만 센다(passedAt을 확인된 통과의 시각으로 바꿔 보낸다)
+    const passes = (await db().doc(`practiceVerified/${d.id}`).get()).data()?.passes ?? {};
     const attempts = (await db().collection(`practice/${d.id}/attempts`).select(...ATTEMPT_FIELDS).get()).docs
-      .map((a) => Object.fromEntries(ATTEMPT_FIELDS.map((k) => [k, a.get(k) ?? null])));
+      .map((a) => Object.fromEntries(ATTEMPT_FIELDS.map((k) => [k, a.get(k) ?? null])))
+      .map((a) => ({ ...a, passedAt: passes[`${a.levelId}:${a.problemId}`]?.at ?? null }));
+    // 확인된 통과인데 연습 기록이 없는 것(기록 저장이 늦었거나 실패)도 인증에 넣는다
+    const seen = new Set(attempts.map((a) => `${a.levelId}:${a.problemId}`));
+    Object.entries(passes).filter(([k]) => !seen.has(k)).forEach(([k, v]) => {
+      const [levelId, problemId] = k.split(':');
+      attempts.push({ levelId, problemId, method: getProblem(problemId)?.method ?? null, status: 'passed', score: v.score ?? null, passedAt: v.at, updatedAt: v.at });
+    });
     return {
       ...nameOf(u, linkDocs[i]?.data()),
       ...(admin ? { researchId: u.researchId ?? '' } : {}),

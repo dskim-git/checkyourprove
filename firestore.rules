@@ -135,6 +135,12 @@ service cloud.firestore {
       }
     }
 
+    // ── 확인된 통과(5-3b): 서버만 쓰고 본인이 읽는다. 인증·배지는 이것으로만 센다 ──
+    match /practiceVerified/{uid} {
+      allow read: if isSelf(uid);
+      allow write: if false;
+    }
+
     // ── 증명 연습 AI 기록(5-3): 서버만 쓰고 관리자가 읽는다 ──
     match /practiceAiLogs/{id} {
       allow read: if isAdmin();

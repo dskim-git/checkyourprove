@@ -26,6 +26,7 @@ import { BEYOND_CURRICULUM, CURRICULUM_SCOPE } from '../src/data/curriculum.js';
 import { beyondCurriculum, classifyStudentMessage, guardReply, GUARDRAIL_VERSION } from '../src/services/researchGuardrails.js';
 import { requestResearchChat as mockResearchChat } from '../src/services/mockAiService.js';
 import { aiCoach, aiGrade, aiStepCheck } from './_lib/practiceAi.js';
+import { markPass, stepProgress } from './_lib/verified.js';
 
 const now = () => new Date().toISOString();
 const MAX_TURNS = 40;
@@ -234,7 +235,18 @@ async function practiceAction(action, { token, body }) {
     mathIssues: r.mathIssues ?? [], usage,
   });
   await addDaily(usage);
-  return { ok: true, result: r, model: usedModel, promptVersion: prompt.version, fallback: out.fallback ?? null };
+  // 5-3b: 서버가 판단한 통과를 확인된 통과로 기록한다(인증·배지는 이것으로만 센다)
+  let verified = null;
+  if (spec.kind === 'step-check' && r.passed) {
+    const missing = Array.isArray(body.missing) ? body.missing.map(Number) : null;
+    verified = await stepProgress(token.uid, { levelId: input.levelId, problem, stepIndex: input.stepIndex, covers: r.covers, missing });
+  } else if (spec.kind === 'coach' && r.complete) {
+    verified = await markPass(token.uid, 'ai-coach', problem.id, 'ai');
+  } else if (spec.kind === 'grade') {
+    const passScore = classData?.practice?.soloPassScore ?? adminDoc.data()?.practice?.soloPassScore ?? 80;
+    if (Number(r.score) >= passScore) verified = await markPass(token.uid, 'solo', problem.id, 'ai', { score: r.score });
+  }
+  return { ok: true, result: r, model: usedModel, promptVersion: prompt.version, fallback: out.fallback ?? null, verified };
 }
 
 // ── 관리자: 용도별 모델, 한도, 프롬프트 ──
