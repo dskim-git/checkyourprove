@@ -13,7 +13,7 @@ import {
 } from '../../data/rubric.js';
 import { buildGradeAssistRequest } from '../../services/aiRequests.js';
 import { requestGradeAssist } from '../../services/teacherAi.js';
-import { PROOF_HELP_MIN } from '../../services/proofHelp.js';
+import { isProofHelp } from '../../services/proofHelp.js';
 import { activeRubric, aiGradeOf, clearReadingEdit, currentRater, getGrading, saveAiGrade, saveReadingEdit, saveScore, scoreOf, updateScore } from '../../state/gradingStore.js';
 import { inkStats } from '../../state/inkModel.js';
 import { itemAt, readingFor } from '../../state/researchRoster.js';
@@ -116,7 +116,7 @@ export function renderGrade(root, [key]) {
   /** 왼쪽(읽을 것): 2단계면 대화창의 원래 AI 답. 블라인드에서는 점수 저장 뒤에 보여 준다(단계가 드러남). */
   function extrasRead(score) {
     if (target.stage !== 2 || (blind && !score)) return '';
-    const help = target.item.chat?.messages.filter((m) => m.role === 'ai' && (m.coverage ?? 0) >= PROOF_HELP_MIN) ?? [];
+    const help = target.item.chat?.messages.filter(isProofHelp) ?? [];
     const byPen = target.item.transcriptCheck === 'teacher';
     return `<section class="grade-extras grade-extras--read" aria-labelledby="ai-answer-heading">
       <h2 id="ai-answer-heading" class="section-title">대화창의 원래 AI 답</h2>

@@ -8,7 +8,7 @@ import { buildResearchRequest } from '../../services/aiRequests.js';
 import { requestResearchChat } from '../../services/mockAiService.js';
 import { askResearchAi, usesServerAi } from '../../state/aiStore.js';
 import { activeSession } from '../../state/sessionStore.js';
-import { PROOF_HELP_MIN, proofCoverage } from '../../services/proofHelp.js';
+import { isProofHelp, proofCoverage } from '../../services/proofHelp.js';
 import { beyondCurriculum, classifyStudentMessage, GUARDRAIL_VERSION } from '../../services/researchGuardrails.js';
 import { getClassroom } from '../../state/classroomStore.js';
 import {
@@ -75,6 +75,9 @@ export function renderResearchStage(root, [stageParam, indexParam = '0']) {
   let pads = [];
   let disposeViews = () => {};
   let inkTimer = null;
+  // 2단계: 옮겨 적기 검사가 명제 문장만 베낀 부분을 빼고 보도록 명제 문장을 붙여 둔다(2026-11-29).
+  // 저장하지 않는다(열거되지 않는 속성이라 기록 JSON에 들어가지 않음 — 닫힌 단계에 쓰기가 생기지 않게)
+  if (n === 2 && item && !Object.prototype.hasOwnProperty.call(item, 'statement')) Object.defineProperty(item, 'statement', { value: problem.statement, enumerable: false, writable: true });
   // 2단계: AI 답마다 증명 도움 정도를 매긴다(예전 기록도 채운다).
   if (n === 2) item.chat.messages.forEach((m) => { if (m.role === 'ai' && m.coverage == null) m.coverage = proofCoverage(m.text, problem); });
   const hasAiReply = (it) => hasProofHelp(it);
@@ -460,7 +463,7 @@ export function renderResearchStage(root, [stageParam, indexParam = '0']) {
       guardVersion: reply.guardVersion ?? GUARDRAIL_VERSION,
       curriculumFlags: reply.guard ? [] : (reply.curriculumFlags ?? beyondCurriculum(reply.text, problem)),
     });
-    if (coverage >= PROOF_HELP_MIN) item.proofHelpAt ??= nowIso();
+    if (isProofHelp(item.chat.messages.at(-1))) item.proofHelpAt ??= nowIso();
     pending = false;
     save();
     if (root.isConnected && chatTab === 'chat') draw({ focus: '#chat-input' });

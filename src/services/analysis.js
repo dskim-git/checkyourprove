@@ -13,7 +13,7 @@ import { className } from '../state/sessionStore.js';
 import { CONSENT_LABELS, consentStatus } from './surveyAnalysis.js';
 import { principleScore } from './principleAnalysis.js';
 import { assessProof } from './mockGradeAssist.js';
-import { PROOF_HELP_MIN } from './proofHelp.js';
+import { isProofHelp } from './proofHelp.js';
 import { getProblem } from '../data/problems/index.js';
 
 export const SCORE_SOURCES = [
@@ -177,7 +177,7 @@ export function analyzeStudent(student, source) {
       chat: {
         questions: studentMsgs.length,
         offTopic: studentMsgs.filter((m) => m.topic && !['proof', 'greeting'].includes(m.topic)).length,
-        proofHelp: messages.filter((m) => m.role === 'ai' && (m.coverage ?? 0) >= PROOF_HELP_MIN).length,
+        proofHelp: messages.filter(isProofHelp).length,
         proofHelpAt: s2?.proofHelpAt ?? null,
         tags: Object.entries(tagCounts).map(([id, n]) => ({ id, n, label: tags.find((t) => t.id === id)?.label ?? '(지운 태그)' })),
         tagged: Boolean(tagRecord?.doneAt),

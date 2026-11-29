@@ -17,7 +17,7 @@
 
 import { getPrefs } from './prefsStore.js';
 import { readJson, writeJson, removeKey } from './storage.js';
-import { PROOF_HELP_MIN, transcriptMatch, transcriptOk } from '../services/proofHelp.js';
+import { isProofHelp, transcriptMatch, transcriptOk } from '../services/proofHelp.js';
 import { hasInk, inkEnough } from './inkModel.js';
 import { activeSessionId, findSession } from './sessionStore.js';
 import { isFirebase } from './appMode.js';
@@ -244,7 +244,7 @@ export function inputModeFor(item, field) {
  */
 export function transcriptCheckOf(item) {
   const text = String(item.aiProof ?? '').trim();
-  if (text && transcriptOk(item.aiProof, proofHelpTexts(item))) return 'text';
+  if (text && transcriptOk(item.aiProof, proofHelpTexts(item), item.statement ?? '')) return 'text';
   if (inkEnough(inkOf(item, 'aiProof'))) return 'teacher';
   return null;
 }
@@ -256,9 +256,9 @@ export function recordTranscript(item) {
   item.transcriptCheck = transcriptCheckOf(item);
 }
 
-/** 2단계: 증명 도움으로 인정된 AI 답들 (명제 증명 단계의 핵심을 PROOF_HELP_MIN 이상 담은 답) */
+/** 2단계: 증명 도움으로 인정된 AI 답들 ("[증명]"으로 시작하거나 명제 증명 단계의 핵심을 PROOF_HELP_MIN 이상 담은 답) */
 export const proofHelpTexts = (item) => (item.chat?.messages ?? [])
-  .filter((m) => m.role === 'ai' && (m.coverage ?? 0) >= PROOF_HELP_MIN)
+  .filter(isProofHelp)
   .map((m) => m.text);
 
 /** 2단계: AI에게서 증명 도움을 한 번 이상 받았는가 (받아야 기록하기로 넘어갈 수 있다) */
@@ -288,7 +288,7 @@ export function missingFields(n, item) {
     need(proofWritten(item, 'aiProof'), 'aiProof', 'AI의 증명을 키보드나 펜으로 옮겨 적으세요.');
     if (proofWritten(item, 'aiProof') && hasProofHelp(item) && !transcriptCheckOf(item)) {
       need(false, 'aiProof', filled(item.aiProof)
-        ? '옮겨 적은 내용이 AI의 답변과 많이 다르거나 너무 짧아요. 위의 대화에서 AI의 증명을 보고 그대로 옮겨 적으세요.'
+        ? '옮겨 적은 내용이 AI의 증명과 많이 다르거나 너무 짧아요. 위의 대화에서 AI가 보여 준 증명 중 하나를 골라 그대로 옮겨 적으세요. 짧은 증명을 골라도 괜찮아요.'
         : '펜으로 옮겨 적은 양이 너무 적어요. 위의 대화에서 AI의 증명을 보고 그대로 옮겨 적으세요.');
     }
     need(filled(item.aiMethod), 'aiMethod', 'AI가 사용한 증명 방법을 고르세요.');
