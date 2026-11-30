@@ -8,7 +8,7 @@ import { escapeHtml, formatDateTime, nowIso } from '../../../ui/dom.js';
 import { icons } from '../../../ui/icons.js';
 import { mockAiNote, proofText } from '../../../ui/components.js';
 import { bindFields, handleSymbolInsert, textArea, validateRequired } from '../../../ui/forms.js';
-import { feedbackDetails, setBusy } from './kit.js';
+import { aiText, feedbackDetails, setBusy } from './kit.js';
 
 export default {
   createData: () => ({ draft: '', rounds: [] }),
@@ -24,7 +24,7 @@ export default {
     function reviewBox(round, number) {
       const { review } = round;
       const list = review.suggestions?.length
-        ? `<ul class="suggestions">${review.suggestions.map((s) => `<li>${escapeHtml(s)}</li>`).join('')}</ul>`
+        ? `<ul class="suggestions">${review.suggestions.map((s) => `<li>${aiText(s)}</li>`).join('')}</ul>`
         : '';
       const strengths = review.strengths?.length ? feedbackDetails({ good: review.strengths }) : '';
       const items = (review.items ?? []).map((item) => `<li class="coach-item is-${item.verdict}">
@@ -33,7 +33,7 @@ export default {
         </li>`).join('');
       return `<div class="coach-review${review.complete ? ' is-complete' : ''}">
         <p class="coach-review__head">${review.complete ? icons.check : icons.info}<span>AI 코치 피드백 (${number}번째 검토)</span></p>
-        <p>${escapeHtml(review.summary)}</p>
+        <p>${aiText(review.summary)}</p>
         ${strengths}
         ${items ? `<ol class="coach-items suggestions" aria-label="고칠 곳">${items}</ol>` : ''}
         ${list}

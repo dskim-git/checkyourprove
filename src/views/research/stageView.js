@@ -177,7 +177,7 @@ export function renderResearchStage(root, [stageParam, indexParam = '0']) {
           ${usesServerAi()
     ? `<p class="note-chip">${icons.info}<span>AI의 답이 언제나 옳지는 않아요. 근거를 하나하나 확인하세요. AI는 1단계에서 쓴 나의 증명을 볼 수 없습니다.</span></p>`
     : mockAiNote('프로토타입: AI 응답은 미리 준비한 예시이며 실제 AI가 아닙니다. AI는 1단계에서 쓴 나의 증명을 볼 수 없습니다.')}
-          <ol class="chat__log" data-chat-log aria-label="AI 대화 기록" aria-live="polite">${chatMessages(item.chat.messages, { pending })}</ol>
+          <ol class="chat__log" data-chat-log aria-label="AI 대화 기록" aria-live="polite">${chatMessages(item.chat.messages, { pending, prettyAi: true })}</ol>
           <form class="chat__form" data-chat-form novalidate>
             <label class="field__label" for="chat-input">AI에게 보낼 메시지</label>
             <p class="field__help" id="chat-input-help">자유롭게 물어보세요. 예: "이 명제를 증명해 줘", "2번째 줄은 왜 그렇게 되나요?" Ctrl + Enter로 보낼 수 있습니다.</p>
@@ -193,7 +193,7 @@ export function renderResearchStage(root, [stageParam, indexParam = '0']) {
       const chatRef = item.chat.messages.length
         ? `<section class="chat-ref" aria-labelledby="chat-ref-title">
             <p class="chat-ref__head" id="chat-ref-title">${icons.chat}<span>AI와 나눈 대화</span><span class="chat-ref__note">보면서 옮겨 적으세요</span></p>
-            <ol class="chat__log chat__log--ref" aria-label="AI와 나눈 대화">${chatMessages(item.chat.messages)}</ol>
+            <ol class="chat__log chat__log--ref" aria-label="AI와 나눈 대화">${chatMessages(item.chat.messages, { prettyAi: true })}</ol>
           </section>`
         : `<p class="note-chip">${icons.info}<span>아직 AI와 대화하지 않았습니다. "AI와 대화" 탭에서 먼저 AI의 증명을 얻으세요.</span></p>`;
       const recordPane = `<section class="record-pane" aria-label="AI의 증명 기록하기">
@@ -279,7 +279,7 @@ export function renderResearchStage(root, [stageParam, indexParam = '0']) {
         ['AI 증명 확신 정도', starsText(item.confidence)],
         ['AI 답변에서 특징적인 점', escapeHtml(item.notable || '쓰지 않음')],
       ])}
-      <details class="ref-card"><summary>AI와 나눈 대화 (${item.chat.messages.length})</summary><ol class="chat__log chat__log--compact">${chatMessages(item.chat.messages)}</ol></details>`;
+      <details class="ref-card"><summary>AI와 나눈 대화 (${item.chat.messages.length})</summary><ol class="chat__log chat__log--compact">${chatMessages(item.chat.messages, { prettyAi: true })}</ol></details>`;
     }
     if (n === 3) return analysisList(item);
     return readList([

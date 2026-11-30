@@ -1,6 +1,7 @@
 // 활동 모듈이 함께 쓰는 도구
 
 import { escapeHtml } from '../../../ui/dom.js';
+import { prettyPowers } from '../../../ui/powers.js';
 import { icons } from '../../../ui/icons.js';
 
 export function shuffle(items) {
@@ -30,20 +31,23 @@ export function pickMiddleSteps(n, count) {
 const VERDICT_TEXT = { pass: '통과', partial: '통과, 보완하면 더 좋아요', fail: '보완 필요', info: '안내' };
 const VERDICT_ICON = { pass: icons.check, partial: icons.check, fail: icons.alert, info: icons.info };
 
+/** AI가 쓴 글(거듭제곱은 화면에서만 위 첨자로). 학생 글을 옮겨 온 "고칠 곳"(where)에는 쓰지 않는다 */
+export const aiText = (text) => escapeHtml(prettyPowers(text));
+
 /** 잘 쓴 부분 · 고칠 곳 · 고칠 점 · 고치는 방법 (AI 점검·코치·채점이 함께 쓰는 안내 목록) */
 export function feedbackDetails({ good = [], where = null, fixes = [], how = '' } = {}) {
   const parts = [];
   if (good.length) {
-    parts.push(`<div class="fb-part fb-part--good"><p class="fb-part__label">${icons.check}<span>잘 쓴 부분</span></p><ul>${good.map((g) => `<li>${escapeHtml(g)}</li>`).join('')}</ul></div>`);
+    parts.push(`<div class="fb-part fb-part--good"><p class="fb-part__label">${icons.check}<span>잘 쓴 부분</span></p><ul>${good.map((g) => `<li>${aiText(g)}</li>`).join('')}</ul></div>`);
   }
   if (where) {
     parts.push(`<div class="fb-part fb-part--where"><p class="fb-part__label">${icons.pencil}<span>고칠 곳</span></p><p>${escapeHtml(where)}</p></div>`);
   }
   if (fixes.length) {
-    parts.push(`<div class="fb-part fb-part--fix"><p class="fb-part__label">${icons.alert}<span>고칠 점</span></p><ul>${fixes.map((f) => `<li>${escapeHtml(f)}</li>`).join('')}</ul></div>`);
+    parts.push(`<div class="fb-part fb-part--fix"><p class="fb-part__label">${icons.alert}<span>고칠 점</span></p><ul>${fixes.map((f) => `<li>${aiText(f)}</li>`).join('')}</ul></div>`);
   }
   if (how) {
-    parts.push(`<div class="fb-part fb-part--how"><p class="fb-part__label">${icons.info}<span>이렇게 고쳐 보세요</span></p><p>${escapeHtml(how)}</p></div>`);
+    parts.push(`<div class="fb-part fb-part--how"><p class="fb-part__label">${icons.info}<span>이렇게 고쳐 보세요</span></p><p>${aiText(how)}</p></div>`);
   }
   return parts.join('');
 }
@@ -53,7 +57,7 @@ export function aiFeedback(feedback, { title = 'AI 점검' } = {}) {
   if (!feedback) return '';
   return `<div class="ai-feedback is-${feedback.verdict}">
     <p class="ai-feedback__head">${VERDICT_ICON[feedback.verdict]}<span>${escapeHtml(title)}: ${VERDICT_TEXT[feedback.verdict]}</span></p>
-    <p>${escapeHtml(feedback.message)}</p>
+    <p>${aiText(feedback.message)}</p>
     ${feedbackDetails(feedback)}
   </div>`;
 }

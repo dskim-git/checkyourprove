@@ -8,12 +8,12 @@ import { stepText } from '../../../data/proofModel.js';
 import { buildGradeRequest } from '../../../services/aiRequests.js';
 import { requestGrade } from '../../../services/practiceAi.js';
 import { saveAttempt } from '../../../state/attemptStore.js';
-import { escapeHtml, nowIso } from '../../../ui/dom.js';
+import { nowIso } from '../../../ui/dom.js';
 import { mathText } from '../../../ui/mathText.js';
 import { icons } from '../../../ui/icons.js';
 import { mockAiNote, notice, proofText } from '../../../ui/components.js';
 import { bindFields, handleSymbolInsert, textArea, validateRequired } from '../../../ui/forms.js';
-import { feedbackDetails, setBusy } from './kit.js';
+import { aiText, feedbackDetails, setBusy } from './kit.js';
 
 const VERDICT = {
   pass: { icon: icons.check, text: '충분' },
@@ -47,7 +47,7 @@ export default {
       return `<div class="score-card${passed ? ' is-passed' : ''}">
           <p class="score-card__score"><strong>${score}</strong><span> / 100점</span></p>
           <p class="score-card__meta">통과 기준 ${passScore()}점, ${passed ? '통과' : '미통과'}</p>
-          <p>${escapeHtml(comment)}</p>
+          <p>${aiText(comment)}</p>
         </div>
         <section aria-labelledby="my-proof-heading" class="stack-section">
           <h2 id="my-proof-heading" class="section-title">제출한 증명</h2>

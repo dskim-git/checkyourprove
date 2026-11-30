@@ -2,6 +2,7 @@
 
 import { usesServerAi } from '../state/aiStore.js';
 import { escapeHtml, formatTime } from './dom.js';
+import { prettyPowers } from './powers.js';
 import { icons } from './icons.js';
 import { statementHtml } from './mathText.js';
 import { getMethod } from '../data/methods.js';
@@ -78,7 +79,8 @@ export function mockAiNote(text = '프로토타입: AI 점검은 실제 AI가 �
   </details>`;
 }
 
-export function chatMessages(messages, { pending = false } = {}) {
+/** 대화 목록. prettyAi: AI 글의 거듭제곱을 위 첨자로(학생 화면만. 교사 화면은 원문 그대로) */
+export function chatMessages(messages, { pending = false, prettyAi = false } = {}) {
   if (!messages.length && !pending) {
     return '<li class="chat__empty">아직 대화가 없습니다.</li>';
   }
@@ -86,7 +88,7 @@ export function chatMessages(messages, { pending = false } = {}) {
     const who = message.role === 'ai' ? 'AI 도우미' : '나';
     return `<li class="chat__msg chat__msg--${message.role}">
       <p class="chat__who">${who} <time datetime="${escapeHtml(message.at)}">${formatTime(message.at)}</time></p>
-      <div class="chat__body">${escapeHtml(message.text)}</div>
+      <div class="chat__body">${escapeHtml(prettyAi && message.role === 'ai' ? prettyPowers(message.text) : message.text)}</div>
     </li>`;
   });
   if (pending) {
