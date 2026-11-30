@@ -37,6 +37,18 @@ export default defineConfig(({ mode }) => ({
         main: 'index.html',
         demo: 'demo.html',
       },
+      output: {
+        // Firebase는 앱 코드와 따로 묶는다(2026-11-30): 앱만 바뀐 배포에서는 파일 이름이 그대로라 다시 받지 않는다.
+        // 공통 부품(core) ← Firestore ← 나머지(로그인·저장소) 순서로 한쪽으로만 불러온다. 모두 firebase 모드에서만 받는다(main.js의 동적 import).
+        // 묶음이 쓰는 것까지 함께 넣어야(기본값) 파일끼리 서로 불러오지 않는다. 바꾼 뒤에는 _local_archive의 chunks.mjs로 확인한다.
+        codeSplitting: {
+          groups: [
+            { name: 'firebase-core', test: /node_modules[\\/]@firebase[\\/](app|util|component|logger|webchannel-wrapper)[\\/]|node_modules[\\/]idb[\\/]/, priority: 3 },
+            { name: 'firebase-firestore', test: /node_modules[\\/]@firebase[\\/]firestore[\\/]/, priority: 2 },
+            { name: 'firebase', test: /node_modules[\\/](@firebase|firebase)[\\/]/, priority: 1 },
+          ],
+        },
+      },
     },
   },
 }))

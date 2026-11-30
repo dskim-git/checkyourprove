@@ -6,6 +6,7 @@ import { METHODS } from '../data/methods.js';
 import { practiceSettings } from './practiceSettings.js';
 import { findAttempt } from './attemptStore.js';
 import { isVerifiedPass, verifiedMode } from './verifiedStore.js';
+import { canTeach, currentUser } from './accountStore.js';
 
 /** 인증에 세는 통과: 서버 모드는 서버가 확인한 통과(5-3b), 아니면 학생 기기의 통과 */
 export const countsAsPass = (levelId, problemId) => (verifiedMode() ? isVerifiedPass(levelId, problemId) : Boolean(findAttempt(levelId, problemId)?.passedAt));
@@ -52,9 +53,12 @@ export function isCertified(methodId, levelId) {
 /** AI를 쓰는 활동인데 연습 모드 AI가 꺼져 있는가 */
 export const aiBlocked = (level) => Boolean(level?.usesAi) && !practiceSettings().practiceAi;
 
+/** 교사·관리자는 수업 준비와 시연을 위해 모든 단계가 열린다(2026-11-30 사용자 결정). AI가 꺼져 잠긴 단계는 그대로 잠긴다 */
+export const staffPreview = () => canTeach(currentUser());
+
 export function isUnlocked(methodId, index) {
   if (aiBlocked(LEVELS[index])) return false;
-  if (index === 0 || TEST_FREE_NAVIGATION || practiceSettings().unlockAll) return true;
+  if (index === 0 || TEST_FREE_NAVIGATION || staffPreview() || practiceSettings().unlockAll) return true;
   return isCertified(methodId, LEVELS[index - 1].id);
 }
 

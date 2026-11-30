@@ -44,7 +44,7 @@ export function renderActivity(root, [methodId, levelId, problemId]) {
   ];
 
   if (!isUnlocked(method.id, index)) {
-    root.innerHTML = `<div class="page">
+    root.innerHTML = `<div class="page" data-level-locked>
       ${breadcrumb(crumbs)}
       <h1>${escapeHtml(level.title)}</h1>
       ${aiBlocked(level) ? notice('lock', '지금은 AI를 쓰는 활동이 잠겨 있어요', '선생님이 증명 연습에서 AI 쓰기를 꺼 두었습니다.') : notice('lock', '아직 열리지 않은 단계입니다', '이전 단계를 먼저 인증하세요.')}

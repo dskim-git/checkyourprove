@@ -42,27 +42,7 @@ import { renderResearchStage } from './views/research/stageView.js';
 import { renderConsent } from './views/research/consentView.js';
 import { renderSurvey } from './views/research/surveyView.js';
 import { renderPrinciple } from './views/research/principleView.js';
-import { renderTeacher } from './views/teacherView.js';
-import { renderGradingHome } from './views/teacher/gradingHomeView.js';
-import { renderGrade } from './views/teacher/gradeView.js';
-import { renderRubric } from './views/teacher/rubricView.js';
-import { renderChatTagHome } from './views/teacher/chatTagHomeView.js';
-import { renderChatTag } from './views/teacher/chatTagView.js';
-import { renderChatTagList } from './views/teacher/chatTagListView.js';
-import { renderAnalysisHome } from './views/teacher/analysisHomeView.js';
-import { renderAnalysisStudent } from './views/teacher/analysisStudentView.js';
-import { renderSurveyList } from './views/teacher/surveyListView.js';
-import { renderSurveyEdit } from './views/teacher/surveyEditView.js';
-import { renderPrinciplePace } from './views/teacher/principlePaceView.js';
-import { renderInterviewHome } from './views/teacher/interviewHomeView.js';
-import { renderInterview } from './views/teacher/interviewView.js';
-import { renderRecordings } from './views/teacher/recordingsView.js';
 import { renderAccount } from './views/accountView.js';
-import { renderAdmin } from './views/teacher/adminView.js';
-import { renderTeacherSettings } from './views/teacher/teacherSettingsView.js';
-import { renderPaperHome } from './views/teacher/paperHomeView.js';
-import { renderPaperReview } from './views/teacher/paperReviewView.js';
-import { renderPaperAnalysis } from './views/teacher/paperAnalysisView.js';
 import { renderSettings } from './views/settingsView.js';
 import { canTeach, currentUser, displayName, isAdmin } from './state/accountStore.js';
 import { isBrowserOnly, isDemo, isFirebase } from './state/appMode.js';
@@ -73,10 +53,54 @@ import { activeNotices } from './state/adminStore.js';
 import { dismissNotice, getPrefs } from './state/prefsStore.js';
 import { renderMethodGuide } from './views/practice/methodGuideView.js';
 import { renderDemoData } from './views/demoDataView.js';
-import { renderNotFound } from './ui/components.js';
+import { notice, renderNotFound } from './ui/components.js';
 import { isMethodOpen, openMethods } from './state/methodAvailability.js';
 import { getMethod } from './data/methods.js';
+import { levelStates } from './state/practiceProgress.js';
 import { escapeHtml } from './ui/dom.js';
+
+// 교사·관리자 화면(role이 있는 주소)은 따로 불러온다(2026-11-30 사용자 결정). 학생이 처음 받는 파일에서 빠진다.
+let staffViews = null;
+let staffLoading = null;
+/** 교사·관리자 화면 묶음을 받는다. 실패하면 다음에 다시 받을 수 있게 비운다 */
+export function loadStaffViews() {
+  staffLoading ??= import('./views/teacher/index.js').then((views) => {
+    staffViews = views;
+    return views;
+  }).catch((error) => {
+    staffLoading = null;
+    throw error;
+  });
+  return staffLoading;
+}
+const staff = (name) => (root, params) => staffViews[name](root, params);
+
+/**
+ * 묶음을 받는 동안의 화면. 받으면 done()을 부르고, 다른 화면으로 갔으면 부르지 않는다.
+ * 앱을 열어 둔 사이 새 버전이 배포되면 예전 파일이 없어 받지 못할 수 있다. 저절로 새로 고치지 않고 안내한다.
+ */
+function waitForStaffViews(root, done) {
+  let active = true;
+  const load = () => {
+    root.innerHTML = '<div class="page" data-staff-loading><p class="meta" role="status">화면을 불러오는 중…</p></div>';
+    loadStaffViews().then(() => { if (active) done(); }, (error) => {
+      console.error(error);
+      if (!active) return;
+      root.innerHTML = `<div class="page" data-staff-error>
+        <h1>화면을 불러오지 못했어요</h1>
+        ${notice('warn', '인터넷 연결을 확인해 주세요', '연결이 괜찮다면 앱이 새 버전으로 바뀌었을 수 있어요. 새로 고침을 누르면 새 버전을 받습니다.')}
+        <div class="actions actions--start">
+          <button type="button" class="button button--primary" data-staff-reload>새로 고침</button>
+          <button type="button" class="button button--secondary" data-staff-retry>다시 시도</button>
+        </div>
+      </div>`;
+      root.querySelector('[data-staff-reload]').addEventListener('click', () => window.location.reload());
+      root.querySelector('[data-staff-retry]').addEventListener('click', load);
+    });
+  };
+  load();
+  return () => { active = false; };
+}
 
 const ID = '([\\w-]+)';
 // tab: 아래 탭 바에서 표시할 탭 · view: 'lesson'이면 활동에 집중하도록 탭 바를 숨긴다
@@ -93,30 +117,30 @@ const ROUTES = [
   { section: 'student', tab: 'research', title: '연구 참여 동의', pattern: /^\/research\/consent$/, render: renderConsent },
   { section: 'student', tab: 'research', view: 'lesson', title: 'AI는 어떻게 답할까?', pattern: /^\/research\/principle$/, render: renderPrinciple },
   { section: 'student', tab: 'research', view: 'lesson', title: '설문', pattern: /^\/research\/survey\/(pre|post)$/, render: renderSurvey },
-  { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: '교사 업무판', pattern: /^\/teacher$/, render: renderTeacher },
-  { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: '증명 채점', pattern: /^\/teacher\/grading$/, render: renderGradingHome },
-  { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: '증명 채점', pattern: /^\/teacher\/grading\/([\w~-]+)$/, render: renderGrade },
-  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '채점 루브릭', pattern: /^\/teacher\/rubric$/, render: renderRubric },
-  { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: 'AI 대화 태그', pattern: /^\/teacher\/chats$/, render: renderChatTagHome },
-  { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: 'AI 대화 태그', pattern: /^\/teacher\/chats\/([\w~-]+)$/, render: renderChatTag },
-  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '대화 태그 목록', pattern: /^\/teacher\/chat-tags$/, render: renderChatTagList },
-  { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: '연구 분석', pattern: /^\/teacher\/analysis$/, render: renderAnalysisHome },
-  { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: '연구 분석', pattern: /^\/teacher\/analysis\/([\w-]+)$/, render: renderAnalysisStudent },
-  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '설문 문항', pattern: /^\/teacher\/surveys$/, render: renderSurveyList },
-  { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: '원리 활동 진행', pattern: /^\/teacher\/principle$/, render: renderPrinciplePace },
-  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '설문 문항', pattern: /^\/teacher\/surveys\/([\w-]+)$/, render: renderSurveyEdit },
-  { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: '면담', pattern: /^\/teacher\/interviews$/, render: renderInterviewHome },
-  { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: '면담', pattern: /^\/teacher\/interviews\/([\w-]+)$/, render: renderInterview },
-  { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: '녹음 관리', pattern: /^\/teacher\/recordings$/, render: renderRecordings },
+  { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: '교사 업무판', pattern: /^\/teacher$/, render: staff('renderTeacher') },
+  { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: '증명 채점', pattern: /^\/teacher\/grading$/, render: staff('renderGradingHome') },
+  { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: '증명 채점', pattern: /^\/teacher\/grading\/([\w~-]+)$/, render: staff('renderGrade') },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '채점 루브릭', pattern: /^\/teacher\/rubric$/, render: staff('renderRubric') },
+  { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: 'AI 대화 태그', pattern: /^\/teacher\/chats$/, render: staff('renderChatTagHome') },
+  { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: 'AI 대화 태그', pattern: /^\/teacher\/chats\/([\w~-]+)$/, render: staff('renderChatTag') },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '대화 태그 목록', pattern: /^\/teacher\/chat-tags$/, render: staff('renderChatTagList') },
+  { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: '연구 분석', pattern: /^\/teacher\/analysis$/, render: staff('renderAnalysisHome') },
+  { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: '연구 분석', pattern: /^\/teacher\/analysis\/([\w-]+)$/, render: staff('renderAnalysisStudent') },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '설문 문항', pattern: /^\/teacher\/surveys$/, render: staff('renderSurveyList') },
+  { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: '원리 활동 진행', pattern: /^\/teacher\/principle$/, render: staff('renderPrinciplePace') },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '설문 문항', pattern: /^\/teacher\/surveys\/([\w-]+)$/, render: staff('renderSurveyEdit') },
+  { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: '면담', pattern: /^\/teacher\/interviews$/, render: staff('renderInterviewHome') },
+  { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: '면담', pattern: /^\/teacher\/interviews\/([\w-]+)$/, render: staff('renderInterview') },
+  { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: '녹음 관리', pattern: /^\/teacher\/recordings$/, render: staff('renderRecordings') },
   { section: 'account', tab: null, title: '계정', pattern: /^\/account$/, render: renderAccount },
   { section: 'account', tab: null, title: '시연 데이터', pattern: /^\/demo-data$/, render: renderDemoData },
   { section: 'account', tab: null, title: '내 설정', pattern: /^\/settings(?:\/(account|display|privacy|help))?$/, render: renderSettings },
-  { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: '교사 설정', pattern: /^\/teacher\/settings(?:\/(sessions|research|practice|grading))?$/, render: renderTeacherSettings },
-  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '관리자 설정', pattern: /^\/admin(?:\/(users|links|ethics|tools|ai|practice|notices|data|audit))?$/, render: renderAdmin },
-  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구', pattern: /^\/admin\/paper$/, render: renderPaperHome },
-  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 분석', pattern: /^\/admin\/paper\/analysis$/, render: renderPaperAnalysis },
-  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구', pattern: /^\/admin\/paper\/(P\d{2}-w[1-3]-[1-3])$/, render: renderPaperReview },
-  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '관리자 설정', pattern: /^\/teacher\/admin(?:\/(links|ethics))?$/, render: (root, [tab]) => renderAdmin(root, [tab ?? 'users']) },
+  { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: '교사 설정', pattern: /^\/teacher\/settings(?:\/(sessions|research|practice|grading))?$/, render: staff('renderTeacherSettings') },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '관리자 설정', pattern: /^\/admin(?:\/(users|links|ethics|tools|ai|practice|notices|data|audit))?$/, render: staff('renderAdmin') },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '관리자 설정', pattern: /^\/teacher\/admin(?:\/(links|ethics))?$/, render: (root, [tab]) => staffViews.renderAdmin(root, [tab ?? 'users']) },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구', pattern: /^\/admin\/paper$/, render: staff('renderPaperHome') },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 분석', pattern: /^\/admin\/paper\/analysis$/, render: staff('renderPaperAnalysis') },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구', pattern: /^\/admin\/paper\/(P\d{2}-w[1-3]-[1-3])$/, render: staff('renderPaperReview') },
 ];
 
 const APP_TITLE = '증명 연습실';
@@ -234,9 +258,9 @@ const LOADING = { section: 'student', tab: 'research', title: 'AI와 탐구하�
   root.innerHTML = '<div class="page"><p class="meta" role="status">탐구 기록을 불러오는 중…</p></div>';
 } };
 
-// 열린 증명법이 바뀌면 다시 그릴 고르는 화면(증명법·활동 단계·명제 선택, 한눈에 보기). 활동 화면은 쓰던 글을 지키려고 다시 그리지 않는다.
+// 열린 증명법이나 단계 잠금·인증이 바뀌면 다시 그릴 고르는 화면(증명법·활동 단계·명제 선택, 한눈에 보기). 활동 화면은 쓰던 글을 지키려고 다시 그리지 않는다.
 const PRACTICE_PICK = /^\/practice(?:\/[^/]+){0,2}$/;
-const methodSig = () => openMethods().map((m) => m.id).join('|');
+const practiceSig = () => openMethods().map((m) => `${m.id}:${levelStates(m.id).map((s) => s.state).join()}`).join('|');
 
 let waitingForData = false;
 
@@ -244,7 +268,7 @@ export function startRouter(root) {
   let cleanup = null;
   let firstRender = true;
   let shownSig = userSig(currentUser());
-  let shownMethods = methodSig();
+  let shownPractice = practiceSig();
 
   // refresh: 서버 값이 바뀌어 같은 화면을 다시 그릴 때(맨 위로 올리지 않고, 초점을 있던 칸에 돌려준다)
   const render = ({ refresh = false } = {}) => {
@@ -254,7 +278,7 @@ export function startRouter(root) {
 
     const path = currentPath();
     shownSig = userSig(currentUser());
-    shownMethods = methodSig();
+    shownPractice = practiceSig();
     let params = [];
     const found = ROUTES.find((candidate) => {
       const match = path.match(candidate.pattern);
@@ -271,6 +295,9 @@ export function startRouter(root) {
       const blocked = route ? roleBlock(route) ?? (route === found ? closedMethodBlock(path) : null) : null;
       if (blocked) {
         root.innerHTML = blocked;
+      } else if (route?.role && !staffViews) {
+        const first = firstRender; // 처음 연 화면이면 받은 뒤에도 초점을 옮기지 않는다
+        cleanup = waitForStaffViews(root, () => render({ refresh: first }));
       } else if (route) {
         cleanup = route.render(root, params) ?? null;
       } else {
@@ -319,6 +346,8 @@ export function startRouter(root) {
       }
     }
     firstRender = false;
+    // 교사·관리자는 다른 화면에 있을 때 미리 받아 둔다(업무판을 바로 열고, 새 버전 배포로 못 받는 일을 줄인다)
+    if (!staffViews && canTeach(u)) loadStaffViews().catch(() => {});
   };
 
   window.addEventListener('hashchange', () => render());
@@ -355,8 +384,9 @@ export function startRouter(root) {
       render();
       return;
     }
-    // 관리자가 증명법을 열거나 닫았을 때(서버 설정이 늦게 온 경우도): 막힌 화면이 열렸거나 고르는 화면이면 다시 그린다
-    if (methodSig() !== shownMethods && (root.querySelector('[data-method-closed]') || PRACTICE_PICK.test(currentPath()))) {
+    // 증명법이 열리거나 닫혔을 때, 통과 기록·설정이 늦게 와서 단계 잠금이 바뀌었을 때(느린 연결에서 새로 고친 경우 등):
+    // 막힌 화면이나 고르는 화면이면 다시 그린다
+    if (practiceSig() !== shownPractice && (root.querySelector('[data-method-closed], [data-level-locked]') || PRACTICE_PICK.test(currentPath()))) {
       render({ refresh: true });
       return;
     }

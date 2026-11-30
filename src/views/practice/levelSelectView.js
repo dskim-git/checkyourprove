@@ -4,7 +4,7 @@
 import { getMethod } from '../../data/methods.js';
 import { TEST_FREE_NAVIGATION } from '../../data/levels.js';
 import { practiceSettings } from '../../state/practiceSettings.js';
-import { levelStates } from '../../state/practiceProgress.js';
+import { levelStates, staffPreview } from '../../state/practiceProgress.js';
 import { escapeHtml } from '../../ui/dom.js';
 import { icons } from '../../ui/icons.js';
 import { breadcrumb, renderNotFound } from '../../ui/components.js';
@@ -51,6 +51,7 @@ export function renderLevelSelect(root, [methodId]) {
 
   const freeNote = TEST_FREE_NAVIGATION
     ? '테스트 버전이라 인증과 관계없이 모든 단계가 열려 있습니다. 인증 기록은 그대로 쌓입니다.'
+    : staffPreview() ? '교사·관리자라 모든 단계가 열려 있어요. 학생은 앞 단계를 인증해야 다음 단계가 열립니다. 인증 기록은 그대로 쌓입니다.'
     : unlockAll ? '선생님 설정에서 "모든 단계 열기"가 켜져 있어 모든 단계가 열려 있습니다. 인증 기록은 그대로 쌓입니다.' : '';
 
   root.innerHTML = `<div class="page">

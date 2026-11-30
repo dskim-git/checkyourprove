@@ -1,9 +1,9 @@
 // 증명 연습 활동 단계 (쉬운 단계부터)
 // 이전 단계를 인증해야 다음 단계가 열린다. 인증 기준(통과해야 하는 명제 수)은 수업 설정에서 정한다.
 
-// 테스트 버전: true이면 인증과 관계없이 모든 활동 단계를 자유롭게 오갈 수 있다(인증 기록은 그대로 쌓인다).
-// TODO: 학생에게 실제로 배포하기 전에 false로 바꾸고, 잠금 판단은 서버에서도 확인한다.
-export const TEST_FREE_NAVIGATION = true;
+// true이면 인증과 관계없이 누구나 모든 활동 단계를 오갈 수 있다(개발·시험용). 학생 배포를 위해 껐다(2026-11-30 사용자 결정).
+// 잠금은 화면에서만 하고(서버는 잠금을 확인하지 않음), 인증은 서버가 확인한다(5-3b). 교사·관리자는 모두 열린다(practiceProgress.staffPreview).
+export const TEST_FREE_NAVIGATION = false;
 
 export const SOLO_PASS_SCORE = 80;
 // 정답·예시 보기 시도 횟수와 통과 점수의 기본값. 실제 값은 state/practiceSettings.js(관리자 기본값 + 학급 설정)
