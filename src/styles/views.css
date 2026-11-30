@@ -872,6 +872,16 @@ a.prop-tabs__item:active { translate: 0 2px; }
 .practice-board__panel { display: grid; gap: var(--space-sm); margin-top: var(--space-sm); }
 .practice-board__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-xs) var(--space-sm); }
 .practice-board__table th[scope="row"] { white-space: nowrap; }
+/* 학급 요약 (6-2) */
+.class-summary { display: grid; gap: var(--space-sm); min-width: 0; }
+.class-summary__body, .class-summary__body > section { display: grid; gap: var(--space-sm); min-width: 0; }
+.class-summary__body { gap: var(--space-lg); }
+.class-summary__dist, .class-summary__watch { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--space-md) var(--space-lg); }
+.class-summary__group { margin-bottom: var(--space-2xs); font-size: var(--text-sm); }
+@media (max-width: 39.99rem) {
+  .class-summary .barlist--wide .barlist__row { grid-template-columns: minmax(0, 6.5rem) minmax(0, 1fr); }
+}
+.class-summary__people { display: grid; gap: var(--space-2xs); margin: 0; padding: 0; list-style: none; }
 .chat-pane, .record-pane { display: grid; gap: var(--space-md); }
 .chat-pane .chat__log { max-height: 55vh; min-height: 120px; padding: var(--space-sm); border-radius: var(--radius-card); background: var(--color-paper-2); }
 .chat-pane .chat__form-actions { gap: var(--space-xs); }
@@ -1200,6 +1210,8 @@ a.task-row:focus-visible { outline: 3px solid var(--color-focus); outline-offset
 .barlist--wide .barlist__row { grid-template-columns: minmax(7rem, 12rem) minmax(0, 1fr); }
 .barlist__track { display: flex; align-items: center; gap: var(--space-xs); min-width: 0; }
 .barlist__bar { flex: none; height: 16px; min-width: 2px; max-width: calc(100% - 4rem); border-radius: 0 4px 4px 0; background: var(--color-chart-ai); }
+/* 값이 0이면 막대를 그리지 않는다(최소 너비가 값처럼 보이지 않게) */
+.barlist__bar[aria-hidden='true'] { min-width: 0; }
 .barlist__value { font-size: var(--text-sm); }
 .barlist__sub { grid-column: 2; font-size: var(--text-xs); }
 .scatter { display: grid; gap: var(--space-xs); }

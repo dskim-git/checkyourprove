@@ -3,6 +3,8 @@
 //   학생 목록과 이름·학번은 서버 함수(api/session.js classPractice)가 담당 교사에게만 준다(이름은 관리자만 읽는 links에 있음).
 // - 표에는 학번·이름을 보인다(연습은 수업 관리용). 연구 화면(채점·분석·면담)은 그대로 연구 번호만.
 // - 학번을 누르면 그 학생의 연구 번호를 보여 주는 팝업은 관리자만(연결표는 관리자만, data-spec 2절). 교사에게는 학번이 눌리지 않는다.
+// - 학생 표 위에 학급 요약(6-2, 2026-11-30 사용자 결정, 계산은 services/classPractice.js): 핵심 숫자는 늘 보이고,
+//   증명법별 인증 분포·막히는 활동 단계·살펴볼 학생은 "학급 요약 자세히"를 펼쳐서 본다.
 // - 프로토타입·시연 모드: 예시 데이터(SAMPLE_ACTIVITY).
 
 import { isFirebase } from '../../state/appMode.js';
@@ -10,6 +12,8 @@ import { currentUser, isAdmin } from '../../state/accountStore.js';
 import { activeSession, fetchClassPractice, getSessions } from '../../state/sessionStore.js';
 import { practiceSettings } from '../../state/practiceSettings.js';
 import { practiceSummary } from '../../state/practiceProgress.js';
+import { ACTIVE_DAYS, classSummary } from '../../services/classPractice.js';
+import { barList, bindChartTips, statTiles } from '../../ui/charts.js';
 import { getMethod } from '../../data/methods.js';
 import { openMethods } from '../../state/methodAvailability.js';
 import { LEVELS, getLevel } from '../../data/levels.js';
@@ -25,6 +29,8 @@ import { openModal } from '../../ui/modal.js';
 const cache = new Map();
 let cacheOwner = null;
 let selectedId = null;
+// "학급 요약 자세히"를 펼쳤는지(업무판이 다시 그려져도 닫히지 않게)
+let summaryOpen = false;
 
 /** 학급 탭 순서: 반(학년도 최근 → 학년 → 반), 그다음 기타(이름) */
 function boardClasses() {
@@ -53,6 +59,7 @@ function rowOf(student, settings) {
     unlinked: student.unlinked,
     researchId: student.researchId,
     certified: s.certified,
+    levels: s.levels,
     recent: r ? [getMethod(r.method)?.shortLabel, getLevel(r.levelId)?.title, problem?.title].filter(Boolean).join(', ') + ` (${s.recentStatus.label})` : '',
     lastActiveAt: s.lastActiveAt,
   };
@@ -88,6 +95,62 @@ function tableHtml(rows, admin) {
   </div>`;
 }
 
+const STUCK_TOP = 5;
+
+/** 학급 요약: 핵심 숫자 + 펼쳐 보는 자세한 요약. 학생 표와 같은 줄(rows)로 계산한다 */
+function summaryHtml(rows, now) {
+  const methods = openMethods();
+  const s = classSummary(rows, methods, now);
+  const tiles = statTiles([
+    { label: '학생 수', value: `${s.total}명`, sub: s.guests ? `일반인 ${s.guests}명 포함` : '' },
+    { label: `최근 ${ACTIVE_DAYS}일 활동`, value: `${s.active}명`, sub: `전체의 ${Math.round((s.active / s.total) * 100)}%` },
+    { label: '아직 시작하지 않음', value: `${s.notStarted.length}명` },
+    { label: '평균 인증 단계', value: `${s.average}개`, sub: `학생 한 명당, 모두 ${s.maxLevels}개 중` },
+  ]);
+  const stuckBars = (list, title) => barList({
+    title, unit: '명', max: s.total, wide: true,
+    rows: list.map((x) => ({ label: `${x.method.shortLabel} ${x.index + 1}단계`, value: x.count, sub: `${x.level.title}, 시도한 ${x.tried}명 중` })),
+  });
+  let stuck;
+  if (!s.stuck) stuck = '<p class="meta">예시 데이터에는 시도 기록이 없어 계산하지 않았어요.</p>';
+  else if (!s.stuck.length) stuck = '<p class="meta">시도했지만 인증하지 못한 단계가 없어요.</p>';
+  else {
+    const rest = s.stuck.slice(STUCK_TOP);
+    stuck = `${stuckBars(s.stuck.slice(0, STUCK_TOP), rest.length ? `많이 막힌 단계 ${STUCK_TOP}곳` : '많이 막힌 단계')}
+      ${rest.length ? `<details class="chart-table"><summary>나머지 ${rest.length}곳 보기</summary>${stuckBars(rest, '그다음으로 막힌 단계')}</details>` : ''}`;
+  }
+  const who = (r) => (r.unlinked ? '(연결 지움)' : [r.studentNo || (r.kind === 'guest' ? '일반인' : ''), r.name].filter(Boolean).join(' '));
+  const people = (title, list, note) => `<div>
+      <h4 class="class-summary__group">${title} <span class="num">${list.length}명</span></h4>
+      ${list.length ? `<ul class="class-summary__people">${list.map((r) => `<li>${escapeHtml(who(r))}${note ? ` <span class="meta">${escapeHtml(note(r))}</span>` : ''}</li>`).join('')}</ul>` : '<p class="meta">없어요.</p>'}
+    </div>`;
+  return `<div class="class-summary" data-class-summary>
+    ${tiles}
+    <details class="ref-card" data-pb-summary${summaryOpen ? ' open' : ''}>
+      <summary>학급 요약 자세히</summary>
+      <div class="class-summary__body">
+        <section aria-labelledby="cs-dist">
+          <h3 id="cs-dist" class="an-sub">증명법별 인증 분포</h3>
+          <p class="meta">인증한 활동 단계 수(최대 ${LEVELS.length}개)마다 학생이 몇 명인지 보여 줍니다.</p>
+          <div class="class-summary__dist">${s.distribution.map((d) => barList({ title: d.method.label, unit: '명', max: s.total, rows: d.bins.map((b) => ({ label: b.label, value: b.count })) })).join('')}</div>
+        </section>
+        <section aria-labelledby="cs-stuck" data-cs-stuck>
+          <h3 id="cs-stuck" class="an-sub">막히는 활동 단계</h3>
+          <p class="meta">시도했지만 아직 인증 기준만큼 통과하지 못한 학생 수입니다. 진행 중인 학생도 포함하며, 틀린 횟수는 세지 않습니다.</p>
+          ${stuck}
+        </section>
+        <section aria-labelledby="cs-watch" data-cs-watch>
+          <h3 id="cs-watch" class="an-sub">살펴볼 학생</h3>
+          <div class="class-summary__watch">
+            ${people('아직 시작하지 않음', s.notStarted)}
+            ${people(`${ACTIVE_DAYS}일 넘게 활동 없음`, s.inactive, (r) => `마지막 ${formatDateTime(r.lastActiveAt)}`)}
+          </div>
+        </section>
+      </div>
+    </details>
+  </div>`;
+}
+
 /** 업무판의 "증명 연습 현황" 칸(제목 포함). 내용은 fillPracticeBoard가 채운다 */
 export function practiceBoardHtml() {
   return `<section class="panel practice-board" aria-labelledby="activity-heading">
@@ -106,7 +169,8 @@ function draw(host) {
   const admin = isAdmin(currentUser());
   if (!isFirebase) {
     lastRows = sampleRows();
-    host.innerHTML = tableHtml(lastRows, admin);
+    // 예시 데이터는 날짜가 정해져 있어 가장 최근 활동을 기준 시각으로 쓴다
+    host.innerHTML = `<div class="practice-board__panel">${summaryHtml(lastRows, Math.max(...lastRows.map((r) => new Date(r.lastActiveAt).getTime())))}${tableHtml(lastRows, admin)}</div>`;
     return;
   }
   const list = boardClasses();
@@ -137,7 +201,7 @@ function draw(host) {
         <p class="meta">학생 ${lastRows.length}명 · 인증 기준: 단계마다 명제 ${settings.requiredClears}개 통과 · ${escapeHtml(formatTime(state.at))}에 불러옴</p>
         <button type="button" class="button button--ghost" data-pb-refresh>새로 고침</button>
       </div>
-      ${lastRows.length ? tableHtml(lastRows, admin) : `<p class="meta">${empty}</p>`}`;
+      ${lastRows.length ? summaryHtml(lastRows, new Date(state.at).getTime()) + tableHtml(lastRows, admin) : `<p class="meta">${empty}</p>`}`;
   }
   host.innerHTML = `${tabs}<div id="pb-panel" role="tabpanel" aria-labelledby="pb-tab-${escapeHtml(selectedId)}" class="practice-board__panel">${body}</div>`;
 }
@@ -219,11 +283,19 @@ export function mountPracticeBoard(root) {
     event.preventDefault();
     next.click();
   };
+  // toggle은 위로 전달되지 않으므로 캡처 단계에서 받는다
+  const onToggle = (event) => {
+    if (event.target.matches?.('[data-pb-summary]') && event.target.isConnected) summaryOpen = event.target.open;
+  };
+  const disposeTips = bindChartTips(root);
   root.addEventListener('click', onClick);
   root.addEventListener('keydown', onKey);
+  root.addEventListener('toggle', onToggle, true);
   return {
     fill,
     cleanup: () => {
+      disposeTips();
+      root.removeEventListener('toggle', onToggle, true);
       root.removeEventListener('click', onClick);
       root.removeEventListener('keydown', onKey);
     },

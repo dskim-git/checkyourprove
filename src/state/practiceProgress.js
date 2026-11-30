@@ -21,12 +21,17 @@ export function problemStatus(levelId, problemId) {
 }
 
 /** 연습 기록 하나의 상태(교사 업무판의 연습 현황에서도 쓴다) */
-export function attemptStatus(attempt) {
+/**
+ * 기록 하나의 상태. own: 로그인한 사람의 기록인가.
+ * 다른 학생의 기록(교사 업무판)은 서버가 passedAt을 확인된 통과의 시각으로 바꿔 보내므로 그 값으로 판단한다
+ * (isVerifiedPass는 로그인한 사람의 확인 기록이라 쓰면 안 됨).
+ */
+export function attemptStatus(attempt, { own = true } = {}) {
   if (!attempt) return { state: 'new', label: '시작 전', action: '시작하기' };
-  if (attempt.passedAt && attempt.status !== 'in-progress') {
+  if ((attempt.passedAt || (!own && attempt.status === 'passed')) && attempt.status !== 'in-progress') {
     const label = attempt.score != null ? `통과 ${attempt.score}점` : '통과';
     // 서버 모드: 서버가 아직 확인하지 않은 통과는 인증에 세지 않는다(5-3b)
-    const checking = verifiedMode() && !isVerifiedPass(attempt.levelId, attempt.problemId);
+    const checking = own ? verifiedMode() && !isVerifiedPass(attempt.levelId, attempt.problemId) : !attempt.passedAt;
     return { state: 'passed', label: checking ? `${label} · 인증 확인 중` : label, action: '다시 보기', checking };
   }
   if (attempt.status === 'ended') {
@@ -82,12 +87,18 @@ export function certifiedLevelCount(methodId) {
  */
 export function practiceSummary(attempts, settings) {
   const passed = new Set(attempts.filter((a) => a.passedAt).map((a) => `${a.levelId}:${a.problemId}`));
-  const certified = Object.fromEntries(METHODS.map(({ id: methodId }) => {
+  const tried = new Set(attempts.map((a) => `${a.levelId}:${a.problemId}`));
+  // 증명법 → 활동 단계 → 'certified'(인증) | 'tried'(시도했지만 미인증). 시도하지 않은 단계는 없음(학급 요약, 6-2)
+  const levels = Object.fromEntries(METHODS.map(({ id: methodId }) => {
     const problems = problemsByMethod(methodId);
     const need = Math.min(settings.requiredClears, problems.length);
-    const n = LEVELS.filter((level) => need > 0 && problems.filter((p) => passed.has(`${level.id}:${p.id}`)).length >= need).length;
-    return [methodId, n];
+    return [methodId, Object.fromEntries(LEVELS.map((level) => {
+      const count = (set) => problems.filter((p) => set.has(`${level.id}:${p.id}`)).length;
+      const state = need > 0 && count(passed) >= need ? 'certified' : count(tried) ? 'tried' : null;
+      return [level.id, state];
+    }).filter(([, state]) => state))];
   }));
+  const certified = Object.fromEntries(METHODS.map(({ id }) => [id, Object.values(levels[id]).filter((s) => s === 'certified').length]));
   const recent = [...attempts].filter((a) => a.updatedAt).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))[0] ?? null;
-  return { certified, recent, recentStatus: recent ? attemptStatus(recent) : null, lastActiveAt: recent?.updatedAt ?? null };
+  return { certified, levels, recent, recentStatus: recent ? attemptStatus(recent, { own: false }) : null, lastActiveAt: recent?.updatedAt ?? null };
 }
