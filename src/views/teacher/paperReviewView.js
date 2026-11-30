@@ -1,6 +1,6 @@
 // 관리자 > 수기 연구 > 활동지 하나 확인·채점 (#/admin/paper/P01-w1-1)
 // 왼쪽: 손글씨 원본(확대)과 학생이 쓴 답 전부(판독 초안을 바로 고침, 답 확인 끝내기). 오른쪽: AI 채점, 루브릭.
-// 넓은 화면에서는 왼쪽이 고정되고, 원본은 위에 남은 채 답만 따로 스크롤된다(2026-11-30 사용자 요청).
+// 넓은 화면(paper-desk)에서는 화면 전체가 스크롤되지 않는다. 원본, 답, 채점 칸만 저마다 스크롤하고 제목은 한 줄로 줄인다(2026-11-30 사용자 요청).
 // 고치면 바로 저장된다(처음 판독한 값은 따로 남는다). 별과 반영 비율 칸에는 그 부분을 확대한 그림을 함께 보여 준다.
 // "답 확인"과 "증명 채점"은 따로 끝낼 수 있다. AI 제안은 참고용이고 점수는 직접 고른다(제안을 보기 전 점수를 남김).
 
@@ -82,8 +82,7 @@ function mount(root, id) {
       name: `c-${c.id}`, legend: `${c.title} (0~${c.max}점)`, help: c.desc, value: r.scores?.[c.id], aiSlot: true,
       options: Object.keys(c.levels).map(Number).sort((a, b) => b - a).map((n) => ({ id: n, html: `<strong class="num">${n}점</strong> ${escapeHtml(c.levels[n])}` })),
     })).join('');
-    return `<div class="section-head"><h2 id="pr-score" class="section-title">증명 채점</h2><p class="grade-total" data-total aria-live="polite"></p></div>
-      <p class="meta">판독한 글이 아니라 손글씨 원본을 기준으로 채점해 주세요.</p>
+    return `<div class="section-head"><h2 id="pr-score" class="section-title">증명 채점</h2><p class="meta">손글씨 원본을 기준으로 채점해 주세요.</p></div>
       <div class="actions actions--start" data-blank-box hidden><button type="button" class="button button--secondary button--small" data-action="blank">쓴 증명이 없음: 모두 0점으로 고르기</button></div>
       ${radioLines({ name: 'reading', legend: '증명 판독은 어땠나요?', help: 'AI가 처음 읽은 글을 기준으로 고릅니다. 판독 정확도를 계산할 때 씁니다.', value: r.reading, options: READING_OPTIONS })}
       ${criteria}
@@ -120,7 +119,7 @@ function mount(root, id) {
     const stale = ai && ai.text !== proofNow();
     panel.innerHTML = `<div class="section-head"><h2 id="pr-ai" class="section-title">AI 채점</h2>
         <button type="button" class="button button--secondary button--small" data-action="ai"${aiPending || empty ? ' disabled' : ''}>${aiPending ? 'AI가 채점하는 중…' : ai ? '다시 채점하기' : 'AI로 채점하기'}</button></div>
-      ${empty ? '<p class="meta">증명이 비어 있어 AI로 채점할 수 없습니다.</p>' : ai ? '' : '<p class="meta">학생이 쓴 답에 있는 증명을 AI가 루브릭으로 채점해 점수와 근거를 보여 줍니다. 글을 먼저 확인하고 고친 뒤 눌러 주세요. 참고용이며 점수는 선생님이 정합니다. 명제, 체크한 증명법, 증명 글만 보내고 손글씨 그림과 연구 번호는 보내지 않습니다.</p>'}
+      ${empty ? '<p class="meta">증명이 비어 있어 AI로 채점할 수 없습니다.</p>' : ai ? '' : '<p class="meta">읽어낸 증명을 먼저 확인하고 눌러 주세요. 결과는 참고용입니다. 명제, 체크한 증명법, 증명 글만 보내고 손글씨 그림과 연구 번호는 보내지 않습니다.</p>'}
       ${ai ? `<p class="ai-assist__total">AI 제안 <strong class="num">${ai.total}</strong> / ${RUBRIC_TOTAL}</p><p>${escapeHtml(ai.summary)}</p>
         ${ai.fallback ? '<p class="meta">AI의 답을 읽지 못해 간단한 규칙으로 계산한 결과입니다. 다시 채점해 보세요.</p>' : ''}
         ${stale ? '<p class="field__error">AI가 채점한 뒤 증명 글이 바뀌었습니다. 다시 채점해 주세요.</p>' : ''}
@@ -165,12 +164,13 @@ function mount(root, id) {
 
   function draw() {
     const stage = paperStage(item.stage);
-    root.innerHTML = `<div class="page page--teacher page--grade page--paper">
-      ${breadcrumb([{ label: '수기 연구', href: '#/admin/paper' }, { label: id }])}
-      <header class="page-intro">
+    root.innerHTML = `<div class="page page--teacher page--grade page--paper paper-desk">
+      <header class="paper-head">
+        ${breadcrumb([{ label: '수기 연구', href: '#/admin/paper' }, { label: id }])}
         <h1>${escapeHtml(stage.label)}, 명제 ${item.prop} <span class="grade-count">${index + 1} / ${queue.length}</span></h1>
         <p class="grade-who"><span class="tag tag--strong">${escapeHtml(item.code)}</span><span class="tag">${Number(item.class)}반</span><span data-progress class="grade-who"></span></p>
         <p class="proposition__statement paper-statement">${statementHtml(paperProblem(item.prop).statement)}</p>
+        <div class="paper-head__nav">${prev ? `<a class="button button--ghost button--small" href="${reviewHref(prev.id)}">이전</a>` : ''}${next ? `<a class="button button--ghost button--small" href="${reviewHref(next.id)}">건너뛰기</a>` : ''}</div>
       </header>
       <div class="split grade-layout paper-layout">
         <div class="split__main grade-read paper-left">
@@ -182,23 +182,24 @@ function mount(root, id) {
         </section>
           <section class="paper-answers" aria-labelledby="pr-answers">
             <h2 id="pr-answers" class="section-title">학생이 쓴 답</h2>
-            <p class="meta">AI가 손글씨를 읽어 만든 초안입니다. 원본과 다르면 바로 고쳐 주세요. 학생이 틀리게 쓴 것은 그대로 둡니다. [?]는 확실하지 않은 글자입니다.</p>
+            <p class="meta">AI가 읽은 초안입니다. 원본과 다르면 고치되, 학생이 틀리게 쓴 것은 그대로 둡니다. [?]는 확실하지 않은 글자입니다.</p>
             ${item.memo ? notice('eye', '판독하면서 남긴 메모', item.memo) : ''}
             ${fields.map(fieldBlock).join('')}
             <div class="actions actions--start"><button type="button" class="button button--secondary" data-action="confirm">답 확인 끝내고 다음</button></div>
           </section>
         </div>
-        <div class="split__side">
-          <section class="ai-assist" data-ai-panel aria-labelledby="pr-ai"></section>
-          <section class="grade-form" data-score-form aria-labelledby="pr-score">${scoreForm()}</section>
+        <div class="split__side paper-right">
+          <div class="paper-right__body">
+            <section class="ai-assist" data-ai-panel aria-labelledby="pr-ai"></section>
+            <section class="grade-form" data-score-form aria-labelledby="pr-score">${scoreForm()}</section>
+          </div>
+          <div class="actions grade-actions">
+            <p class="grade-total" data-total aria-live="polite"></p>
+            <p class="save-status" data-save role="status"></p>
+            <p class="field__error" data-missing role="alert"></p>
+            <button type="button" class="button button--primary" data-action="done">확인·채점 끝내고 다음</button>
+          </div>
         </div>
-      </div>
-      <div class="actions grade-actions">
-        <p class="save-status" data-save role="status"></p>
-        <p class="field__error" data-missing role="alert"></p>
-        ${prev ? `<a class="button button--ghost" href="${reviewHref(prev.id)}">이전</a>` : ''}
-        ${next ? `<a class="button button--ghost" href="${reviewHref(next.id)}">건너뛰기</a>` : ''}
-        <button type="button" class="button button--primary" data-action="done">확인·채점 끝내고 다음</button>
       </div>
     </div>`;
     drawStatus();
@@ -303,7 +304,7 @@ function mount(root, id) {
   };
   const ACTIONS = {
     'zoom-in': () => { zoom = Math.min(250, zoom + 25); drawZoom(); },
-    'zoom-out': () => { zoom = Math.max(100, zoom - 25); drawZoom(); },
+    'zoom-out': () => { zoom = Math.max(50, zoom - 25); drawZoom(); },
     'img-retry': loadImages,
     ai: runAi,
     'ai-apply': () => {

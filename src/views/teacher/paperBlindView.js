@@ -77,11 +77,12 @@ function mount(root) {
     const r = rating();
     const methods = paperValue(i.id, 'method') ?? [];
     const proof = String(paperValue(i.id, 'proof') ?? '');
-    root.innerHTML = `<div class="page page--teacher page--grade page--paper">
-      <header class="page-intro">
+    root.innerHTML = `<div class="page page--teacher page--grade page--paper paper-desk">
+      <header class="paper-head">
         <h1>블라인드 채점 <span class="grade-count">${at + 1} / ${list.length}</span></h1>
         <p class="grade-who"><span class="tag">${escapeHtml(BLIND_RATERS.find((x) => x.id === view.rater).label)}</span><span class="tag">명제 ${i.prop}</span><span data-progress></span></p>
         <p class="proposition__statement paper-statement">${statementHtml(paperProblem(i.prop).statement)}</p>
+        <div class="paper-head__nav"><button type="button" class="button button--ghost button--small" data-action="stop">그만하기</button>${at > 0 ? '<button type="button" class="button button--ghost button--small" data-action="prev">이전</button>' : ''}</div>
       </header>
       <div class="split grade-layout paper-layout">
         <section class="split__main grade-read paper-read" aria-labelledby="bl-src" tabindex="0">
@@ -93,8 +94,8 @@ function mount(root) {
           <p class="paper-proof">${proof.trim() ? escapeHtml(proof) : '쓴 증명이 없습니다.'}</p>
           <p class="meta">손글씨를 기준으로 채점하고, 옮긴 글은 참고만 해 주세요. 칸 밖에 쓴 글이나 첫 글자는 그림에서 잘리거나 가려질 수 있으니, 이럴 때는 옮긴 글도 확인해 주세요.</p>
         </section>
-        <div class="split__side"><section class="grade-form" data-score-form aria-labelledby="bl-score">
-          <div class="section-head"><h2 id="bl-score" class="section-title">증명 채점</h2><p class="grade-total" data-total aria-live="polite"></p></div>
+        <div class="split__side paper-right"><div class="paper-right__body"><section class="grade-form" data-score-form aria-labelledby="bl-score">
+          <h2 id="bl-score" class="section-title">증명 채점</h2>
           ${proof.trim() || r.gradedAt ? '' : '<div class="actions actions--start"><button type="button" class="button button--secondary button--small" data-action="blank">쓴 증명이 없음: 모두 0점으로 고르기</button></div>'}
           ${DEFAULT_RUBRIC.map((c) => radioLines({
             name: `c-${c.id}`, legend: `${c.title} (0~${c.max}점)`, help: c.desc, value: r.scores?.[c.id],
@@ -105,13 +106,13 @@ function mount(root) {
           <div class="field"><label class="field__label" for="bl-memo">채점 메모 <span class="field__req">(선택)</span></label>
             <textarea class="field__input" id="bl-memo" name="memo" rows="2">${escapeHtml(r.note ?? '')}</textarea></div>
         </section></div>
-      </div>
-      <div class="actions grade-actions">
-        <p class="save-status" data-save role="status"></p>
-        <p class="field__error" data-missing role="alert"></p>
-        <button type="button" class="button button--ghost" data-action="stop">그만하기</button>
-        ${at > 0 ? '<button type="button" class="button button--ghost" data-action="prev">이전</button>' : ''}
-        <button type="button" class="button button--primary" data-action="done">채점 끝내고 다음</button>
+          <div class="actions grade-actions">
+            <p class="grade-total" data-total aria-live="polite"></p>
+            <p class="save-status" data-save role="status"></p>
+            <p class="field__error" data-missing role="alert"></p>
+            <button type="button" class="button button--primary" data-action="done">채점 끝내고 다음</button>
+          </div>
+        </div>
       </div>
     </div>`;
     drawStatus();
