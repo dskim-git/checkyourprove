@@ -16,20 +16,21 @@ export function unsubmittedUids(stageN, memberUids, records) {
   return memberUids.filter((uid) => !records.get(uid)?.stages?.[String(stageN)]?.submittedAt);
 }
 
+const whoIs = (who) => ({
+  studentNo: who?.studentNo ?? '',
+  name: who ? (who.unlinked ? '(연결 지움)' : who.name) : '(정보를 찾지 못함)',
+  kind: who?.kind ?? 'student',
+});
+const byNumber = (a, b) => (a.studentNo || '99999').localeCompare(b.studentNo || '99999') || a.name.localeCompare(b.name, 'ko');
+
 /**
  * 팝업에 보일 줄: 학번 순(학번이 없으면 뒤), 시작했는지 함께
  * @param {Map<string, object>} roster uid → { studentNo, name, kind, unlinked }
  */
 export function unsubmittedRows(stageN, memberUids, records, roster) {
-  return unsubmittedUids(stageN, memberUids, records).map((uid) => {
-    const who = roster.get(uid) ?? null;
-    return {
-      studentNo: who?.studentNo ?? '',
-      name: who ? (who.unlinked ? '(연결 지움)' : who.name) : '(정보를 찾지 못함)',
-      kind: who?.kind ?? 'student',
-      started: Boolean(records.get(uid)?.stages?.[String(stageN)]),
-    };
-  }).sort((a, b) => (a.studentNo || '99999').localeCompare(b.studentNo || '99999') || a.name.localeCompare(b.name, 'ko'));
+  return unsubmittedUids(stageN, memberUids, records)
+    .map((uid) => ({ ...whoIs(roster.get(uid)), started: Boolean(records.get(uid)?.stages?.[String(stageN)]) }))
+    .sort(byNumber);
 }
 
 // 회차마다 받은 학번·이름(로그인한 사람이 바뀌면 비움). 들어온 사람이 늘면 다시 받는다.
@@ -61,6 +62,38 @@ function listHtml(stage, rows, at) {
   return `<p class="meta">${stage.n}단계 ${escapeHtml(stage.short)}을 아직 제출하지 않은 학생 ${rows.length}명(작성 중 ${startedN}명, 시작 전 ${rows.length - startedN}명)${at ? ` · ${escapeHtml(formatTime(at))} 기준` : ''}</p>
     <div class="table-wrap" role="region" aria-label="미제출 학생" tabindex="0"><table class="data-table">
       <thead><tr><th scope="col">학번</th><th scope="col">이름</th><th scope="col">상태</th></tr></thead><tbody>${body}</tbody></table></div>`;
+}
+
+/**
+ * 남은 학생의 학번·이름 팝업(연구 진행 현황, 6-4). 연구 번호는 보이지 않는다.
+ * @param {{ title: string, note: string, missing: () => { uid: string, state: string }[], onClose?: () => void }} options
+ *   missing은 학번·이름을 받은 뒤 다시 부른다(받는 사이에 마친 학생은 빠짐)
+ */
+export function openMissing(session, { title, note, missing, onClose }) {
+  openModal({
+    title,
+    size: 'narrow',
+    html: '<p class="meta" role="status">학번과 이름을 불러오는 중…</p>',
+    onMount: (body) => {
+      let alive = true;
+      rosterFor(session.id, missing().map((m) => m.uid)).then((roster) => {
+        if (!alive) return;
+        if (roster.error) {
+          body.innerHTML = notice('warn', '불러오지 못했어요', roster.error);
+          return;
+        }
+        const rows = missing().map(({ uid, state }) => ({ ...whoIs(roster.map.get(uid)), state })).sort(byNumber);
+        body.innerHTML = `<p class="meta">${escapeHtml(note)}, ${rows.length}명${roster.at ? ` · 학번과 이름은 ${escapeHtml(formatTime(roster.at))} 기준` : ''}</p>
+          <div class="table-wrap" role="region" aria-label="${escapeHtml(title)}" tabindex="0"><table class="data-table">
+            <thead><tr><th scope="col">학번</th><th scope="col">이름</th><th scope="col">상태</th></tr></thead>
+            <tbody>${rows.map((r) => `<tr><th scope="row" class="num">${escapeHtml(r.studentNo || (r.kind === 'guest' ? '일반인' : '–'))}</th><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.state)}</td></tr>`).join('')}</tbody></table></div>`;
+      });
+      return () => {
+        alive = false;
+        onClose?.();
+      };
+    },
+  });
 }
 
 /** 미제출 학생 팝업을 연다 */

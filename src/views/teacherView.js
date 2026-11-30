@@ -99,6 +99,7 @@ export function renderTeacher(root) {
         <h2 id="research-progress-heading" class="section-title">AI와 탐구하기 진행 현황</h2>
         <span class="tag tag--proto">${escapeHtml(classroom.sessionLabel)}${isFirebase ? '' : ', 이 브라우저의 학생'}</span>
       </div>
+      <p class="meta"><a href="#/teacher/progress">모든 회차 보기</a>(동의·설문, 단계 제출, 채점·태그, 면담)</p>
       ${isFirebase
         ? `<div data-research-progress>${serverProgress(session)}</div>`
         : `<p class="meta">서버 연결 전이라 진행 중 세션(${escapeHtml(classroom.sessionLabel)})에서 이 브라우저로 활동한 학생 한 명의 기록만 보입니다. 학생이 1단계를 시작하면 그때의 명제 목록으로 고정됩니다.</p>

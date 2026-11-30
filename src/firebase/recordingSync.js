@@ -5,7 +5,7 @@
 // 녹음은 먼저 이 기기(IndexedDB)에 두고 올린다. 올리면 기기 사본을 지우고, 실패하면 남겨 두었다가 다음 목록 때 다시 올린다
 // (state/recordingStore.js). 내려받기 이름은 파일의 Content-Disposition으로 정한다(다른 주소라 a[download]가 듣지 않으므로).
 
-import { collection, deleteDoc, doc, getDocs, setDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getCountFromServer, getDocs, setDoc } from 'firebase/firestore';
 import { deleteObject, getDownloadURL, getStorage, ref, uploadBytes } from 'firebase/storage';
 import { recordingFileName, setRecordingBackend } from '../state/recordingStore.js';
 import { getSessions } from '../state/sessionStore.js';
@@ -79,10 +79,24 @@ async function removeAll() {
   for (const r of all) await remove(r.id);
 }
 
+/** 회차마다 녹음 수만 센다(문서를 받지 않음). 못 센 회차는 null */
+async function counts(sessionIds) {
+  const db = ctx?.db;
+  if (!db) return new Map();
+  return new Map(await Promise.all(sessionIds.map(async (sid) => {
+    try {
+      return [sid, (await getCountFromServer(collection(db, 'sessions', sid, 'recordings'))).data().count];
+    } catch (error) {
+      console.warn('[firestore] 녹음 수', sid, error?.code);
+      return [sid, null];
+    }
+  })));
+}
+
 export function startRecordingSync(next) {
   ctx = next;
   storage = getStorage(next.app);
-  setRecordingBackend({ list, upload, remove, removeAll });
+  setRecordingBackend({ list, counts, upload, remove, removeAll });
 }
 
 export function stopRecordingSync() {

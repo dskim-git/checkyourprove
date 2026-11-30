@@ -44,6 +44,8 @@ export function applySessionRecords(sessionId, map) {
 }
 /** 교사용: 세션의 학생 기록 Map(uid → 기록) */
 export const sessionRecords = (sessionId) => others.get(sessionId) ?? new Map();
+/** 교사용: 이 세션의 학생 기록을 서버에서 받았는가(아직이면 0명으로 보이지 않게). 프로토타입은 늘 참 */
+export const recordsLoaded = (sessionId) => !isFirebase || others.has(sessionId);
 
 const LEGACY_KEY = 'checkyourprove.prototype.research.v1';
 const SNAPSHOT_LIMIT = 200;

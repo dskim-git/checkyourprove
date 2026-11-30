@@ -181,8 +181,12 @@ export function applyRemotePrefs(prefs) {
   PREF_KEYS.forEach((k) => { if (prefs && k in prefs) g[k] = prefs[k]; });
   g.seeds ??= {};
 }
+const loadedSessions = new Set();
+/** 이 회차의 채점 문서를 서버에서 받았는가. 프로토타입은 늘 참 */
+export const gradingLoaded = (sessionId) => !isFirebase || loadedSessions.has(sessionId);
 /** 한 회차의 학생별 채점 문서들로 그 회차 학생의 칸을 바꾼다. docs: [{ uid, data }] */
 export function applyRemoteGradingDocs(sessionId, docs) {
+  loadedSessions.add(sessionId);
   const g = getGrading();
   const mine = (key) => String(key).startsWith(`${sessionId}_`);
   const strip = (m) => Object.keys(m ?? {}).forEach((k) => { if (mine(k)) delete m[k]; });

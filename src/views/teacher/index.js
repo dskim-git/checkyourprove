@@ -2,6 +2,7 @@
 // 화면마다 나누지 않고 하나로 묶어, 한 번 받으면 교사 화면을 옮길 때 다시 받지 않는다. 새 교사 화면은 여기에 더한다.
 
 export { renderTeacher } from '../teacherView.js';
+export { renderResearchProgress } from './researchProgressView.js';
 export { renderGradingHome } from './gradingHomeView.js';
 export { renderGrade } from './gradeView.js';
 export { renderRubric } from './rubricView.js';

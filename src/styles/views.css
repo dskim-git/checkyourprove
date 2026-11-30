@@ -872,6 +872,16 @@ a.prop-tabs__item:active { translate: 0 2px; }
 .practice-board__panel { display: grid; gap: var(--space-sm); margin-top: var(--space-sm); }
 .practice-board__bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-xs) var(--space-sm); }
 .practice-board__table th[scope="row"] { white-space: nowrap; }
+
+/* 연구 진행 현황(모든 회차) */
+.progress-body { display: grid; gap: var(--space-lg); min-width: 0; }
+.progress-body > * { min-width: 0; }
+/* 폰에서 표를 옆으로 밀어도 어느 회차인지 보이게 */
+.progress-table th[scope="row"], .progress-table thead th:first-child { position: sticky; left: 0; z-index: 1; min-width: 7em; background: var(--color-card); }
+/* 고정한 칸이 안쪽 테두리(그림자)를 가리지 않게 이 표만 바깥 테두리로 */
+.progress-body .table-wrap { border: var(--rule-hair) solid var(--color-rule); box-shadow: none; }
+.progress-table td { min-width: 6em; }
+.progress-cell { display: grid; gap: var(--space-2xs); justify-items: start; }
 /* 학급 요약 (6-2) */
 .class-summary { display: grid; gap: var(--space-sm); min-width: 0; }
 .class-summary__body, .class-summary__body > section { display: grid; gap: var(--space-sm); min-width: 0; }

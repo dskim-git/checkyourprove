@@ -9,9 +9,10 @@
 //   서버 녹음은 blob 대신 url(내려받기 주소)로 재생·내려받기 한다. 전사(transcript)는 서버 함수가 음성 인식 API로 채운다(5단계 뒤).
 import { isFirebase, storageKey } from './appMode.js';
 import { createBlobStore } from './blobStore.js';
+import { findSession, localStudentId } from './sessionStore.js';
 
 let backend = null;
-/** { list(), upload(rec) → 성공 여부, remove(id), removeAll() } */
+/** { list(), counts(회차 id들) → Map(회차 → 수, 못 받으면 null), upload(rec) → 성공 여부, remove(id), removeAll() } */
 export function setRecordingBackend(b) {
   backend = b;
 }
@@ -42,6 +43,25 @@ export async function listRecordings({ studentId = null } = {}) {
     all = await localAll();
   }
   return all.filter((r) => !studentId || r.studentId === studentId).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+}
+
+/**
+ * 회차마다 녹음 수만 센다(연구 진행 현황, 6-4). 목록과 달리 못 올린 녹음을 올리지 않고, 못 받은 회차는 0이 아니라 null로 둔다.
+ * @returns {Promise<Map<string, { saved: number|null, waiting: number }>>} waiting = 이 기기에서 아직 올리지 못한 녹음
+ */
+export async function recordingCounts(sessionIds) {
+  const locals = (await localAll().catch(() => [])).filter((r) => !isSampleRec(r));
+  if (!isFirebase) {
+    return new Map(sessionIds.map((id) => {
+      const session = findSession(id);
+      return [id, { saved: session ? locals.filter((r) => r.studentId === localStudentId(session)).length : null, waiting: 0 }];
+    }));
+  }
+  const counts = backend ? await backend.counts(sessionIds) : new Map();
+  return new Map(sessionIds.map((id) => [id, {
+    saved: counts.get(id) ?? null,
+    waiting: locals.filter((r) => r.pending && String(r.studentId).startsWith(`${id}_`)).length,
+  }]));
 }
 
 export async function saveRecording(rec) {

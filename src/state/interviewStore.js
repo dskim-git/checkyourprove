@@ -37,8 +37,12 @@ export function applyRemoteInterviewTools(tools) {
   d.thresholds = tools?.interviewThresholds ?? null;
   d.retentionUntil = tools?.retentionUntil ?? null;
 }
+const loadedSessions = new Set();
+/** 이 회차의 면담 문서를 서버에서 받았는가. 프로토타입은 늘 참 */
+export const interviewsLoaded = (sessionId) => !isFirebase || loadedSessions.has(sessionId);
 /** 한 회차의 면담 문서들: [{ studentId, data: { selection, record } }] */
 export function applyRemoteInterviews(sessionId, docs) {
+  loadedSessions.add(sessionId);
   const d = getInterviews();
   const mine = (k) => String(k).startsWith(`${sessionId}_`);
   Object.keys(d.selected).forEach((k) => { if (mine(k)) delete d.selected[k]; });

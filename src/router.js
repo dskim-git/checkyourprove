@@ -11,6 +11,7 @@
 //   #/research/principle                 "AI는 어떻게 답할까?" 원리 활동
 //   #/research/survey/(pre|post)         사전·사후 설문
 //   #/teacher                            교사 화면 미리보기
+//   #/teacher/progress                   연구 진행 현황(모든 회차)
 //   #/teacher/grading(/:key)             증명 채점 목록 / 증명 하나 채점 (key = 학생 id~단계~명제 id)
 //   #/teacher/rubric                     채점 루브릭 보기·고치기
 //   #/teacher/chats(/:key)               AI 대화 태그 목록 / 대화 하나에 태그 붙이기 (key = 학생 id~명제 id)
@@ -120,6 +121,7 @@ const ROUTES = [
   { section: 'student', tab: 'research', view: 'lesson', title: 'AI는 어떻게 답할까?', pattern: /^\/research\/principle$/, render: renderPrinciple },
   { section: 'student', tab: 'research', view: 'lesson', title: '설문', pattern: /^\/research\/survey\/(pre|post)$/, render: renderSurvey },
   { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: '교사 업무판', pattern: /^\/teacher$/, render: staff('renderTeacher') },
+  { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: '연구 진행 현황', pattern: /^\/teacher\/progress$/, render: staff('renderResearchProgress') },
   { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: '증명 채점', pattern: /^\/teacher\/grading$/, render: staff('renderGradingHome') },
   { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: '증명 채점', pattern: /^\/teacher\/grading\/([\w~-]+)$/, render: staff('renderGrade') },
   { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '채점 루브릭', pattern: /^\/teacher\/rubric$/, render: staff('renderRubric') },
