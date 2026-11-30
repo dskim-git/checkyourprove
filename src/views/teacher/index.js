@@ -28,3 +28,4 @@ export { renderPaperDesign } from './paperDesignView.js';
 export { renderPaperStudents, renderPaperStudent } from './paperStudentsView.js';
 export { renderPaperInterviews, renderPaperInterview } from './paperInterviewView.js';
 export { renderPaperRecordings } from './paperRecordingsView.js';
+export { renderPaperTranscript } from './paperTranscriptView.js';

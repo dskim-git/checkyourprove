@@ -79,6 +79,7 @@ AI가 학생 대신 답을 완성해 주는 도구가 아닙니다. 모든 설�
    ├─ ai.js           # AI 중계(5-1): researchChat(연구 모드 2단계 대화: 회차·단계·제출 확인, 서버 가드레일, 한도, 회차에 고정된 모델, aiLogs),
    │                  #   관리자: aiAdmin, models(OpenRouter 목록·가격), saveAiModels, saveAiLimits, savePrompt, resetPrompt. 교사: setClassAiLimits
    ├─ _lib/server.js  # firebase-admin 초기화(서비스 계정), ID 토큰 확인, JSON 요청·응답 (밑줄 폴더는 함수가 되지 않음)
+   ├─ _lib/speech.js  # 수기 연구의 면담 녹음을 글로 바꾸기(Azure Fast Transcription, 한국 리전 고정, AZURE_SPEECH_KEY)
    ├─ _lib/openrouter.js # OpenRouter 호출(models 배열로 대체 모델, 45초, usage.cost), 모델 목록(공개, 10분 보관)
    ├─ practice.js     # 통과의 서버 확인(5-3b): verify — 1~3단계 통과를 학생의 연습 기록(서버가 읽음)으로 다시 채점해 practiceVerified에 기록
    ├─ _lib/teacherAi.js # 교사 보조(5-4): 채점 제안(루브릭 기준별 점수·근거, 예시 증명·식 검사기 결과를 함께)과 대화 태그 제안, JSON 못 읽으면 규칙
@@ -490,7 +491,8 @@ AI와 탐구하기 → 교사가 지정한 명제의 연구 모드 흐름
     - 1순위 **Azure AI Speech Fast Transcription**: 한국어(ko-KR), 화자 수 지정(`maxSpeakers: 2`), 5시간 미만 파일, 시간당 약 $0.36. 오디오와 결과를 저장하지 않고 지정한 리전 안에서 처리한다고 공식 문서에 명시. Korea Central 리전 있음. 확인할 것: Korea Central에서 Fast 전사 제공 여부, 한국어 2인 화자 구분 정확도(샘플 녹음으로 시험).
     - 대안 **NAVER CLOVA Speech(장문 인식)**: 한국 리전, 화자 인식, 비동기 6시간, 시간당 약 1,680원(음성 인식 + 화자 인식, VAT 별도). API 데이터의 보관·학습 정책을 공개 문서에서 찾지 못해 계약 전 서면 확인 필요. RTZR(리턴제로)도 정확도·가격(시간당 약 1,000원)은 비슷하나 학습 사용 여부 확인 필요.
     - 쓰지 않음: AWS Transcribe(기본값이 서비스 개선에 사용, 옵트아웃 정책 따로 필요), OpenAI gpt-4o-transcribe-diarize(2027-02-26 제거 예정 발표).
-    - 연결 방식: 녹음 → Firebase Storage → 서버 함수가 서명 URL을 음성 인식 API에 넘김(요청 본문 크기 제한 때문) → 화자별 전사를 녹음의 `transcript`에 저장 → 교사가 확인·수정. 가격·정책은 연결 직전에 다시 확인합니다.
+    - **수기 연구에 연결(2026-12-01 사용자 요청)**: `api/_lib/speech.js`, 화면 `#/admin/paper/recordings/rec-…`. 내려받기 링크를 만들지 않기로 했으므로 서명 URL을 넘기지 않고, 서버 함수가 나눈 녹음을 합쳐 직접 보낸다(서버에서 보내는 요청에는 Vercel의 본문 크기 제한이 적용되지 않음). 지역은 `koreacentral`로 고정했다. 2026-12-01에 공식 문서에서 확인한 것: Korea Central에서 제공, 한국어 지원, 결과를 돌려준 뒤 음성과 글을 저장하지 않음, 리소스의 리전이나 데이터 존 안에서 처리. 확인하지 못한 것: 실제 한국어 정확도와 화자 구분, 가격, 무료 요금제(F0)에서 쓸 수 있는지, mp4 파일 지원, 학습에 쓰지 않는다는 문구(빠른 전사에 대해 따로 적은 글은 못 찾음). 최대 길이는 문서마다 2시간과 5시간으로 다르다. 자세한 구조는 `docs/data-spec.md` 11절. **앱 수업의 녹음에는 아직 연결하지 않았다.**
+    - 앱 수업에 연결할 때의 처음 계획(수기 연구의 방식도 함께 검토): 녹음 → Firebase Storage → 서버 함수가 서명 URL을 음성 인식 API에 넘김(요청 본문 크기 제한 때문) → 화자별 전사를 녹음의 `transcript`에 저장 → 교사가 확인·수정. 가격·정책은 연결 직전에 다시 확인합니다.
 
 #### 구현 6: 면담 후보 추천과 면담 기록 (2026-11-27 완료, 사용자 결정 반영)
 

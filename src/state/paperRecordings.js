@@ -7,6 +7,7 @@ import { RECORDING_PART } from '../data/paperStudy.js';
 import { storageKey } from './appMode.js';
 import { createBlobStore } from './blobStore.js';
 import { applyPaperRow, paperRecordingApi, recordingRows } from './paperStore.js';
+import { dropTranscriptDraft, saveTranscript } from './paperTranscripts.js';
 
 const local = createBlobStore(storageKey('checkyourprove.prototype.paperRecordings'));
 const uploading = new Map(); // 녹음 id → 올리는 중인 Promise
@@ -81,10 +82,12 @@ export async function openPaperRecording(rec, onPart = () => {}) {
   return blob;
 }
 
-/** 지운다. 올리는 중이면 끝날 때까지 기다린다. 서버에서 지운 것을 확인한 뒤에 이 기기의 사본을 지운다 */
-export async function deletePaperRecording(rec) {
+/** 지운다. 올리는 중이면 끝날 때까지 기다린다. 서버에서 지운 것을 확인한 뒤에 이 기기의 사본을 지운다. keepText: 면담 글은 남긴다 */
+export async function deletePaperRecording(rec, keepText = false) {
   await uploading.get(rec.id);
-  const { recording } = await paperRecordingApi('rec-delete', { id: rec.id, code: rec.code });
+  if (keepText && !await saveTranscript(rec.id)) throw new Error('고친 글을 아직 저장하지 못해 녹음을 지우지 않았어요. 글 화면에서 먼저 저장해 주세요.');
+  const { recording } = await paperRecordingApi('rec-delete', { id: rec.id, code: rec.code, keepText });
+  if (!keepText) dropTranscriptDraft(rec.id);
   await local.remove(rec.id);
   applyPaperRow('recordings', recording);
 }

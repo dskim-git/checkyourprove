@@ -6,7 +6,7 @@
 //   chatReviews 대화 확인 { props: { 번호: [명제] }, tags: { 번호: [태그] }, whole: { 명제: [태그] }, copy: { 명제: 비교 }, note, ai, doneAt }
 //   design  설계 근거 { title, kind, finding, evidence, reflected, check, draft, removed }
 //   interviews 면담 { selection: { types, reasons, note, at } | null, status, scheduledAt, interviewer, consent, questions, memo, history … }. id = P01
-//   recordings 녹음 정보 { code, createdAt, durationMs, mimeType, size, parts }: 서버 함수만 쓴다(파일은 state/paperRecordings.js)
+//   recordings 녹음 정보 { code, createdAt, durationMs, mimeType, size, parts, transcript }: 서버 함수만 쓴다(파일은 state/paperRecordings.js, 글은 state/paperTranscripts.js)
 //   surveys 학생별 사전·사후 설문 { code, class, pre: [20개] | null, post, resubmitted }: 바꾸지 않음
 //   stats   설문 통계처럼 미리 계산한 값(학생별 응답은 넣지 않음)
 // 수기 화면을 열 때만 받는다. 고친 값은 잠시 모았다가 바뀐 칸만 쓴다.
@@ -15,6 +15,7 @@ import { DEFAULT_RUBRIC } from '../data/rubric.js';
 import { BLIND_RATERS, paperFields } from '../data/paperStudy.js';
 
 let backend = null;
+let session = 0; // 로그인한 계정이나 통로가 바뀔 때마다 커진다
 let loading = null;
 let items = new Map();
 const emptyTables = () => ({ reviews: new Map(), ratings: new Map(), chatReviews: new Map(), design: new Map(), interviews: new Map(), recordings: new Map() });
@@ -40,6 +41,7 @@ export function onPaperChange(fn) {
 /** { load() → { items, stats, chats, surveys }, recordingApi(동작, 값) → Promise, save(표, id, fields) → Promise, image(id) → Promise<{ main, mark }>, blindImage(id) → Promise<주소> } */
 export function setPaperBackend(next) {
   clearTimeout(timer);
+  session += 1;
   backend = next;
   loading = null;
   items = new Map();
@@ -52,6 +54,9 @@ export function setPaperBackend(next) {
   pending = 0;
   images.clear();
 }
+export const paperSession = () => session;
+/** 다른 저장소(면담 글)의 상태가 바뀌었을 때 화면에 알린다 */
+export const notifyPaper = () => emit();
 export const hasPaperBackend = () => Boolean(backend);
 export const paperReady = () => items.size > 0;
 
@@ -108,6 +113,7 @@ export const chatProps = (code, i) => chatReview(code).props?.[i] ?? chats.get(c
 export const paperSurvey = (code) => surveys.get(code) ?? null;
 export const paperCodes = () => [...new Set([...items.values()].map((i) => i.code))].sort();
 export const paperInterview = (code) => tables.interviews.get(code) ?? null;
+export const recordingRow = (id) => tables.recordings.get(id) ?? null;
 export const recordingRows = () => [...tables.recordings.values()];
 export const designNote = (id) => tables.design.get(id) ?? null;
 export const designNotes = () => [...tables.design.values()].filter((d) => !d.removed)

@@ -8,6 +8,10 @@ import { audioPlayerHtml, bindPlayers, handleAudioSkip } from '../../ui/audioPla
 
 const PREFERRED_TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
 
+/** 녹음을 지우기 전에 묻는 말. keepText: 면담 글은 남긴다 */
+export const deleteQuestion = (whose, rec, keepText) => (keepText ? `${whose} 녹음을 지우고 글은 남길까요? 녹음은 되살릴 수 없습니다.`
+  : `${whose} 녹음${rec.transcript ? '과 글을 모두' : ' 파일을'} 지울까요? 지우면 되살릴 수 없습니다.`);
+
 export const canRecord = () => typeof window !== 'undefined' && typeof window.MediaRecorder !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia);
 
 /** 앱 수업의 녹음이 쓰는 저장소 */
@@ -24,6 +28,7 @@ const appStore = ({ student, sessionLabel }) => ({
  * store를 주지 않으면 앱 수업의 저장소를 쓴다(student: { id, pseudonym, sample }, sessionLabel: 문자열).
  * store: { list(), inMemory(), save(녹음), remove(녹음), fileName(녹음) }에 다음을 더할 수 있다:
  *   open(녹음, onPart): 파일을 받아야 들을 수 있는 녹음의 Blob, retry(): 올리지 못한 녹음을 다시 올림
+ *   tag(녹음), link(녹음, 이름): 면담 글의 상태와 링크. 글이 있는 녹음은 remove(녹음, true)로 글을 남기고 지울 수 있다
  * footHtml: 목록 아래의 안내, bitsPerSecond: 녹음 음질
  */
 export function createRecorder({
@@ -89,13 +94,15 @@ export function createRecorder({
       if (url) urls.push(url);
       const n = list.length - i;
       return `<li class="rec__item" data-rec-id="${escapeHtml(r.id)}">
-        <p class="rec__meta"><strong>녹음 ${n}</strong>${store.retry && r.pending ? '<span class="tag tag--warn">올리기 전</span>' : ''}${r.deleting ? '<span class="tag tag--warn">지우는 중에 멈춤</span>' : ''}<span>${escapeHtml(formatDateTime(r.createdAt))}</span><span class="meta">${formatDuration(r.durationMs)}, ${formatSize(r.size)}</span></p>
+        <p class="rec__meta"><strong>녹음 ${n}</strong>${store.retry && r.pending ? '<span class="tag tag--warn">올리기 전</span>' : ''}${r.deleting ? '<span class="tag tag--warn">지우는 중에 멈춤</span>' : ''}${store.tag?.(r) ?? ''}<span>${escapeHtml(formatDateTime(r.createdAt))}</span><span class="meta">${formatDuration(r.durationMs)}, ${formatSize(r.size)}</span></p>
         ${url ? audioPlayerHtml({ url, label: `녹음 ${n} 듣기`, durationMs: r.durationMs }) : ''}
         <div class="actions actions--start">
           ${url ? `<a class="button button--ghost button--small" href="${url}" download="${escapeHtml(store.fileName(r))}">내려받기</a>` : ''}
           ${!url && store.open && !r.deleting ? '<button type="button" class="button button--secondary button--small" data-rec="open">듣기·내려받기 준비</button>' : ''}
           ${store.retry && r.pending ? '<button type="button" class="button button--secondary button--small" data-rec="retry">다시 올리기</button>' : ''}
-          <button type="button" class="button button--ghost button--small" data-rec="delete">지우기</button>
+          ${store.link?.(r, `녹음 ${n}`) ?? ''}
+          ${store.link && r.transcript ? '<button type="button" class="button button--ghost button--small" data-rec="delete-audio">녹음만 지우기</button>' : ''}
+          <button type="button" class="button button--ghost button--small" data-rec="delete">${store.link && r.transcript ? '녹음과 글 지우기' : '지우기'}</button>
         </div>
       </li>`;
     }).join('')}</ul>`;
@@ -203,7 +210,7 @@ export function createRecorder({
     if (act === 'resume') return resume();
     if (act === 'stop') return stop();
     const rec = list.find((r) => r.id === b.closest('[data-rec-id]')?.dataset.recId);
-    if (!rec || (act === 'delete' && !window.confirm('이 녹음 파일을 지울까요? 지우면 되살릴 수 없습니다.'))) return undefined;
+    if (!rec || (act.startsWith('delete') && !window.confirm(deleteQuestion('이', rec, act === 'delete-audio')))) return undefined;
     message = '';
     b.disabled = true;
     try {
@@ -213,8 +220,8 @@ export function createRecorder({
       } else if (act === 'retry') {
         b.textContent = '올리는 중…';
         if (!await store.retry()) message = '아직 올리지 못했습니다. 녹음은 이 기기에 남아 있습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.';
-      } else if (act === 'delete') {
-        await store.remove(rec);
+      } else if (act.startsWith('delete')) {
+        await store.remove(rec, act === 'delete-audio');
         opened.delete(rec.id);
       }
     } catch (error) {

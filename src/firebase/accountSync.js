@@ -92,7 +92,7 @@ async function api(action, payload = {}, path = '/api/account') {
     body: JSON.stringify({ action, ...payload }),
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `서버 오류(${res.status})`);
+  if (!res.ok) throw Object.assign(new Error(data.error || `서버 오류(${res.status})`), { status: res.status });
   return data;
 }
 

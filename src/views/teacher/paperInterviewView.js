@@ -20,6 +20,7 @@ import { consentSummary, statusChip, typeChip } from './interviewParts.js';
 import { createRecorder } from './interviewRecorder.js';
 import { downloadCsv, paperChrome, SAVE_TEXT, withPaper } from './paperParts.js';
 import { fillPaperRetention } from './paperRecordingsView.js';
+import { transcriptLink, transcriptTag } from './paperTranscriptView.js';
 import { handleViewChange, interviewHref, propPanel, studentHref, studentView, surveyPanel, viewPicker } from './paperStudentParts.js';
 
 const AUTO_TYPES = INTERVIEW_TYPES.filter((t) => t.id !== 't6');
@@ -192,8 +193,10 @@ export function renderPaperInterview(root, [code]) {
         open: openPaperRecording,
         retry: retryPaperUploads,
         fileName: paperRecordingName,
+        tag: transcriptTag,
+        link: transcriptLink,
       },
-      footHtml: '녹음은 관리자만 들을 수 있고 내려받기 링크를 만들지 않습니다. 목소리와 말한 이름이 그대로 남으므로 내려받은 파일도 안전하게 보관해 주세요. 모든 녹음은 <a href="#/admin/paper/recordings">녹음 관리</a>에서 볼 수 있습니다.',
+      footHtml: '녹음은 관리자만 들을 수 있고 내려받기 링크를 만들지 않습니다. 목소리와 말한 이름이 그대로 남으므로 내려받은 파일도 안전하게 보관해 주세요. 모든 녹음과, 녹음을 지우고 남긴 글은 <a href="#/admin/paper/recordings">녹음 관리</a>에서 볼 수 있습니다.',
     });
 
     const redraw = (focus = null) => {

@@ -9,6 +9,7 @@ import { chatProps, chatReview, openUncertain, paperChat, paperItem, paperValue 
 import { isNoneAnswer } from './classInsights.js';
 import { aiShareOf } from './interviewCandidates.js';
 import { toCsv } from './paperAnalysis.js';
+import { clock, roleLabel } from './paperTranscript.js';
 import { itemId, paperTotal, PROPS } from './paperStudents.js';
 
 /** 추천의 상태. yes만 확실한 추천이다 */
@@ -166,6 +167,13 @@ export function paperQuestions(code, matches, types) {
   const helpAt = PROPS.find((p) => written(note(3, p, 'helpful')));
   if (helpAt) add(`auto-helpful-${helpAt}`, `명제 ${helpAt}에서 AI의 도움이 된 점을 "${clip(note(3, helpAt, 'helpful'))}"(이)라고 썼어요. 조금 더 자세히 이야기해 줄 수 있나요?`, null, helpAt);
   return qs;
+}
+
+/** 면담 글 CSV: 말마다 한 줄. rows: 글이 있는 녹음. 연구 번호만 쓴다 */
+export function paperTranscriptsCsv(rows) {
+  return toCsv([['연구 번호', '녹음', '녹음한 때', '글 확인', '순서', '시작', '시작(초)', '끝(초)', '화자 번호', '말한 사람', '글'],
+    ...rows.flatMap(({ id, code, createdAt, transcript: t }) => t.segments.map((s, i) => [code, id, createdAt, t.doneAt ? 'Y' : 'N', i + 1,
+      clock(s.at), s.at / 1000, s.end / 1000, s.speaker, roleLabel(t.roles, s.speaker), s.text]))]);
 }
 
 /** 면담 기록 CSV: 질문마다 한 줄(질문이 없으면 학생 한 줄). rows: [{ code, klass, selection, record }]. 연구 번호만 쓴다 */

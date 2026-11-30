@@ -141,3 +141,23 @@ body[data-view='wide'] .paper-desk .grade-read { position: static; top: auto; ma
 .paper-matrix thead .meta { display: block; font-weight: normal; white-space: normal; }
 .paper-matrix tbody th { position: sticky; left: 0; z-index: var(--z-base); background: var(--color-paper); }
 .paper-design { display: grid; gap: var(--space-md); margin: 0; padding: 0; list-style: none; }
+
+/* 면담 글: 듣기 칸은 글을 고치는 동안 위에 붙어 있다 */
+.paper-listen { padding-block: var(--space-xs); background: var(--grain), var(--color-paper); }
+.paper-listen .player { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs) var(--space-sm); max-width: none; }
+.paper-listen .player__audio { flex: 1 1 14rem; width: auto; min-width: 0; max-width: 40rem; }
+@media (min-height: 40rem) {
+  .paper-listen { position: sticky; top: var(--appbar-h); z-index: var(--z-raised); box-shadow: 0 1px 0 var(--color-rule); }
+  .paper-say { scroll-margin-top: calc(var(--appbar-h) + 9rem); }
+}
+.paper-says { display: grid; gap: var(--space-md); margin: 0; padding: 0; list-style: none; }
+.paper-say { display: grid; gap: var(--space-2xs); min-width: 0; padding-bottom: var(--space-sm); border-bottom: var(--rule-hair) solid var(--color-rule); }
+.paper-say__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); }
+.paper-say__head .field__select { width: auto; max-width: 100%; }
+.paper-say .field__input { width: 100%; }
+@media (min-width: 56rem) {
+  .paper-says { gap: var(--space-xs); }
+  .paper-say { grid-template-columns: 13rem minmax(0, 1fr) auto; align-items: start; gap: var(--space-sm); padding-bottom: var(--space-xs); }
+  .paper-say__head { flex-wrap: nowrap; }
+  .paper-say .actions { flex-wrap: nowrap; gap: 0; }
+}
