@@ -55,7 +55,8 @@ async function callOne(id, req) {
 
 /**
  * @param {{ models: string[], messages, maxTokens, temperature?, plugins? }} req  models = [기본, 대체]
- * @returns {Promise<{ text, model, usage } | null>}  null: 부를 수 있는 모델이 없음
+ * @returns {Promise<{ text, model, usage, requestedModel } | null>}  null: 부를 수 있는 모델이 없음
+ *   model: 제공처가 알려 준 실제 이름(날짜가 붙거나 바뀔 수 있음), requestedModel: 답한 모델의 설정 값(기본 또는 대체)
  */
 export async function complete({ models, messages, maxTokens, temperature = 0.3, plugins, reasoning }) {
   const list = [...new Set(models.filter(Boolean))].filter(usable);
@@ -66,13 +67,19 @@ export async function complete({ models, messages, maxTokens, temperature = 0.3,
   let last;
   for (const id of list) {
     try {
-      return await callOne(id, req);
+      return { ...(await callOne(id, req)), requestedModel: id };
     } catch (error) {
       last = error;
     }
   }
   throw last;
 }
+
+/**
+ * 대체 모델이 답했는가. 제공처가 알려 준 이름은 설정 값과 다를 수 있어(Upstage 'solar-pro-4' → 'solar-pro4-260806',
+ * 미리보기 모델은 정식 이름으로 바뀜) 이름이 아니라 실제로 부른 설정 값으로 판단한다(2026-11-30).
+ */
+export const isFallback = (answer, primary) => Boolean(answer?.requestedModel) && answer.requestedModel !== primary;
 
 /** 관리자의 "시험": 그 모델 하나만 짧게 불러 본다 */
 export async function testModel(id) {

@@ -20,7 +20,7 @@
 
 import { db, fieldValue, handler, HttpError } from './_lib/server.js';
 import { listModels, AiError } from './_lib/openrouter.js';
-import { complete, providerKeys, testModel } from './_lib/llm.js';
+import { complete, providerKeys, testModel, isFallback } from './_lib/llm.js';
 import { activePrompt, PROMPT_DEFAULTS, PROMPT_IDS, renderPrompt } from './_lib/prompts.js';
 import { AI_LIMIT_FIELDS, AI_USES, aiLimits, aiModels, CLASS_LIMIT_KEYS, classDailyLimit, isModelId, kstDate, UPSTAGE_MODELS } from '../src/data/aiConfig.js';
 import { getProblem } from '../src/data/problems/index.js';
@@ -168,7 +168,7 @@ async function researchChat({ token, body }) {
     await sref.collection('aiLogs').add({ uid: token.uid, propositionId: problem.id, at: now(), error: String(error?.message ?? error).slice(0, 300), requested: [fixed.model, fixed.fallback], promptId: prompt.id, promptVersion: prompt.version });
     throw toKoreanError(error);
   }
-  const usedFallback = answer.model !== 'mock' && !String(answer.model).startsWith(fixed.model);
+  const usedFallback = isFallback(answer, fixed.model);
   const curriculumFlags = beyondCurriculum(answer.text, problem);
   const log = await sref.collection('aiLogs').add({
     uid: token.uid, propositionId: problem.id, at: now(), mode: 'research', stage: 2,
@@ -234,7 +234,7 @@ async function practiceAction(action, { token, body }) {
   const r = out.result;
   await db().collection('practiceAiLogs').add({
     uid: token.uid, at: now(), kind: spec.kind, propositionId: problem.id, levelId: input.levelId,
-    model: usedModel, requested: [model, fallback], usedFallback: usedModel !== 'mock' && !String(usedModel).startsWith(model),
+    model: usedModel, requested: [model, fallback], usedFallback: isFallback(out.answer, model),
     promptVersion: prompt.version, promptEdited: prompt.edited, fallback: out.fallback ?? null,
     input: spec.kind === 'step-check' ? { stepIndex: input.stepIndex, studentStep: input.studentStep, previousSteps: input.previousSteps, tries: input.tries } : { studentProof: input.studentProof, round: input.round },
     output: out.answer?.text ?? null, verdict: r.verdict ?? (r.complete != null ? (r.complete ? 'complete' : 'incomplete') : null), score: r.score ?? null,
