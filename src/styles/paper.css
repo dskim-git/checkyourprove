@@ -29,7 +29,8 @@
 .paper-scan { min-width: 0; overflow-x: auto; border-radius: var(--radius-input); background: var(--color-card); box-shadow: inset 0 0 0 1px var(--color-rule); }
 .paper-scan img { display: block; max-width: none; height: auto; }
 .paper-mark { display: block; width: 100%; max-width: 32rem; height: auto; margin-bottom: var(--space-xs); border-radius: var(--radius-input); }
-.paper-answers { display: grid; gap: var(--space-md); }
+.paper-source { display: grid; gap: var(--space-md); align-content: start; }
+.paper-answers { display: grid; gap: var(--space-md); align-content: start; min-width: 0; }
 .paper-field { min-width: 0; }
 .paper-field .field__select { max-width: 100%; }
 .paper-field__state { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs) var(--space-xs); padding-top: var(--space-2xs); }
@@ -37,6 +38,22 @@
 .paper-draft { min-width: 0; max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 55.99rem) {
   .paper-read { max-height: 60vh; max-height: 60dvh; overflow-y: auto; }
+}
+/* 확인·채점의 왼쪽 칸: 원본은 위에 남고 아래의 답만 스크롤한다. 화면이 낮으면 왼쪽 전체가 함께 스크롤한다.
+   끝까지 내리면 화면 전체가 이어서 내려간다(아래 막대에 가린 답 확인 버튼까지 휠로 갈 수 있게) */
+@media (min-width: 56rem) {
+  body[data-view='wide'] .paper-left { overscroll-behavior: auto; }
+}
+@media (min-width: 56rem) and (min-height: 44rem) {
+  body[data-view='wide'] .paper-left {
+    --paper-left-h: calc(100dvh - var(--appbar-h) - 7.5rem);
+    grid-template-rows: auto minmax(0, 1fr);
+    align-content: stretch;
+    height: var(--paper-left-h);
+    overflow: hidden;
+  }
+  .paper-left .paper-source { max-height: calc(var(--paper-left-h) * 0.45); overflow-y: auto; }
+  .paper-left .paper-answers { padding: var(--space-sm) var(--space-xs) var(--space-sm) 0; border-top: var(--rule-hair) solid var(--color-rule); overflow-y: auto; }
 }
 @media (min-width: 72rem) {
   body[data-view='wide']:has(.page--grade.page--paper) { --app-width-wide: 1280px; }

@@ -1,5 +1,6 @@
 // 관리자 > 수기 연구 > 활동지 하나 확인·채점 (#/admin/paper/P01-w1-1)
-// 왼쪽: 손글씨 원본(넓은 화면에서 고정, 확대). 오른쪽: 학생이 쓴 답 전부(판독 초안을 바로 고침), AI 채점, 루브릭.
+// 왼쪽: 손글씨 원본(확대)과 학생이 쓴 답 전부(판독 초안을 바로 고침, 답 확인 끝내기). 오른쪽: AI 채점, 루브릭.
+// 넓은 화면에서는 왼쪽이 고정되고, 원본은 위에 남은 채 답만 따로 스크롤된다(2026-11-30 사용자 요청).
 // 고치면 바로 저장된다(처음 판독한 값은 따로 남는다). 별과 반영 비율 칸에는 그 부분을 확대한 그림을 함께 보여 준다.
 // "답 확인"과 "증명 채점"은 따로 끝낼 수 있다. AI 제안은 참고용이고 점수는 직접 고른다(제안을 보기 전 점수를 남김).
 
@@ -119,7 +120,7 @@ function mount(root, id) {
     const stale = ai && ai.text !== proofNow();
     panel.innerHTML = `<div class="section-head"><h2 id="pr-ai" class="section-title">AI 채점</h2>
         <button type="button" class="button button--secondary button--small" data-action="ai"${aiPending || empty ? ' disabled' : ''}>${aiPending ? 'AI가 채점하는 중…' : ai ? '다시 채점하기' : 'AI로 채점하기'}</button></div>
-      ${empty ? '<p class="meta">증명이 비어 있어 AI로 채점할 수 없습니다.</p>' : ai ? '' : '<p class="meta">위에 적힌 증명을 AI가 루브릭으로 채점해 점수와 근거를 보여 줍니다. 글을 먼저 확인하고 고친 뒤 눌러 주세요. 참고용이며 점수는 선생님이 정합니다. 명제, 체크한 증명법, 증명 글만 보내고 손글씨 그림과 연구 번호는 보내지 않습니다.</p>'}
+      ${empty ? '<p class="meta">증명이 비어 있어 AI로 채점할 수 없습니다.</p>' : ai ? '' : '<p class="meta">학생이 쓴 답에 있는 증명을 AI가 루브릭으로 채점해 점수와 근거를 보여 줍니다. 글을 먼저 확인하고 고친 뒤 눌러 주세요. 참고용이며 점수는 선생님이 정합니다. 명제, 체크한 증명법, 증명 글만 보내고 손글씨 그림과 연구 번호는 보내지 않습니다.</p>'}
       ${ai ? `<p class="ai-assist__total">AI 제안 <strong class="num">${ai.total}</strong> / ${RUBRIC_TOTAL}</p><p>${escapeHtml(ai.summary)}</p>
         ${ai.fallback ? '<p class="meta">AI의 답을 읽지 못해 간단한 규칙으로 계산한 결과입니다. 다시 채점해 보세요.</p>' : ''}
         ${stale ? '<p class="field__error">AI가 채점한 뒤 증명 글이 바뀌었습니다. 다시 채점해 주세요.</p>' : ''}
@@ -172,13 +173,13 @@ function mount(root, id) {
         <p class="proposition__statement paper-statement">${statementHtml(paperProblem(item.prop).statement)}</p>
       </header>
       <div class="split grade-layout paper-layout">
-        <section class="split__main grade-read paper-read" aria-labelledby="pr-src" tabindex="0">
+        <div class="split__main grade-read paper-left">
+        <section class="paper-read paper-source" aria-labelledby="pr-src" tabindex="0">
           <div class="paper-zoom"><h2 id="pr-src" class="section-title">손글씨 원본</h2>
             <span class="paper-zoom__tools"><button type="button" class="button button--ghost button--small" data-action="zoom-out" aria-label="작게">−</button><span class="num" data-zoom aria-live="polite"></span><button type="button" class="button button--ghost button--small" data-action="zoom-in" aria-label="크게">+</button></span></div>
           <div data-img-status role="status"></div>
           <div class="paper-scan"><img data-paper-img alt="${escapeHtml(`${item.code} ${stage.label} 명제 ${item.prop} 손글씨`)}" hidden></div>
         </section>
-        <div class="split__side">
           <section class="paper-answers" aria-labelledby="pr-answers">
             <h2 id="pr-answers" class="section-title">학생이 쓴 답</h2>
             <p class="meta">AI가 손글씨를 읽어 만든 초안입니다. 원본과 다르면 바로 고쳐 주세요. 학생이 틀리게 쓴 것은 그대로 둡니다. [?]는 확실하지 않은 글자입니다.</p>
@@ -186,6 +187,8 @@ function mount(root, id) {
             ${fields.map(fieldBlock).join('')}
             <div class="actions actions--start"><button type="button" class="button button--secondary" data-action="confirm">답 확인 끝내고 다음</button></div>
           </section>
+        </div>
+        <div class="split__side">
           <section class="ai-assist" data-ai-panel aria-labelledby="pr-ai"></section>
           <section class="grade-form" data-score-form aria-labelledby="pr-score">${scoreForm()}</section>
         </div>
