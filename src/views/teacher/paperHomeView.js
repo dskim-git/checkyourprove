@@ -31,7 +31,7 @@ export function renderPaperHome(root) {
       const count = (test) => items.filter((i) => test(i.id)).length;
       const uncertain = count((id) => openUncertain(id).length > 0);
       const rows = [...byStudent].map(([code, own]) => `<tr>
-          <th scope="row" class="num">${escapeHtml(code)}</th>
+          <th scope="row" class="num"><a href="#/admin/paper/students/${escapeHtml(code)}" title="${escapeHtml(code)} 학생의 결과 보기">${escapeHtml(code)}</a></th>
           <td>${Number(own[0].class)}반</td>
           ${PAPER_STAGES.map((s) => [1, 2, 3].map((prop) => {
             const item = own.find((i) => i.stage === s.n && i.prop === prop);
@@ -70,7 +70,7 @@ export function renderPaperHome(root) {
               <tr>${PAPER_STAGES.map((s) => [1, 2, 3].map((p) => `<th scope="col" aria-label="${s.short} 명제 ${p}">${p}</th>`).join('')).join('')}</tr></thead>
             <tbody>${rows}</tbody>
           </table></div>
-          <p class="meta">흐리게 보이는 칸은 위에서 고른 조건에 맞지 않는 활동지입니다. CSV에는 이름과 학번이 없고 연구 번호만 들어갑니다.</p>
+          <p class="meta">연구 번호를 누르면 그 학생의 결과를 모아 볼 수 있습니다. 흐리게 보이는 칸은 위에서 고른 조건에 맞지 않는 활동지입니다. CSV에는 이름과 학번이 없고 연구 번호만 들어갑니다.</p>
         </section>
       </div>`;
       if (focusName) root.querySelector(`[name="${focusName}"]`)?.focus();

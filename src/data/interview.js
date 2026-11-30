@@ -44,5 +44,5 @@ export const INTERVIEW_STATUS = [
 export const INTERVIEW_CONSENTS = [
   { id: 'student', label: '학생 면담 동의', required: true },
   { id: 'guardian', label: '보호자 동의', required: true },
-  { id: 'recording', label: '녹음 동의', required: false, help: '녹음은 서버 연결 뒤에 합니다. 동의를 받았다면 미리 표시해 둘 수 있습니다.' },
+  { id: 'recording', label: '녹음 동의', required: false, help: '녹음하려면 필요합니다.' },
 ];

@@ -3,13 +3,16 @@
 //   paperReviews/{id}  고친 값과 채점(관리자가 읽고 씀)
 //   paperChats/{P01}   MIZOU 대화(이름을 지움. 올리는 도구만 쓰고 관리자가 읽음)
 //   paperRatings/{P01-w1-1_r2}, paperChatReviews/{P01}, paperDesign/{id}: 블라인드 채점, 대화 확인, 설계 근거(관리자가 읽고 씀)
+//   paperInterviews/{P01}  면담 후보 선정과 기록(관리자가 읽고 씀)
+//   paperRecordings/{id}   면담 녹음 정보(서버 함수만 쓰고 관리자가 읽음). 파일은 서버 함수로만 주고받는다
+//   paperSurveys/{P01}     학생별 사전·사후 설문 응답(올리는 도구만 쓰고 관리자가 읽음)
 //   paperStats/{name}  설문 통계(올리는 도구만 쓰고 관리자가 읽음)
 //   손글씨 이미지: Storage paper/{id}.jpg. 보안 규칙으로 모두 막고, 서버 함수 api/paper.js가 관리자에게만 준다.
 
 import { collection, doc, getDocs, onSnapshot, setDoc } from 'firebase/firestore';
 import { applyRemotePaper, setPaperBackend } from '../state/paperStore.js';
 
-const TABLES = { reviews: 'paperReviews', ratings: 'paperRatings', chatReviews: 'paperChatReviews', design: 'paperDesign' };
+const TABLES = { reviews: 'paperReviews', ratings: 'paperRatings', chatReviews: 'paperChatReviews', design: 'paperDesign', interviews: 'paperInterviews', recordings: 'paperRecordings' };
 let unsubs = [];
 const stopReviews = () => {
   unsubs.forEach((f) => f());
@@ -35,11 +38,12 @@ export function startPaperSync({ db, uid, api }) {
   setPaperBackend({
     load: async () => {
       try {
-        const [items, stats, chats] = await Promise.all([getDocs(collection(db, 'paperItems')), getDocs(collection(db, 'paperStats')), getDocs(collection(db, 'paperChats')), listenReviews(db)]);
+        const [items, stats, chats, surveys] = await Promise.all([getDocs(collection(db, 'paperItems')), getDocs(collection(db, 'paperStats')), getDocs(collection(db, 'paperChats')), getDocs(collection(db, 'paperSurveys')), listenReviews(db)]);
         if (items.empty) throw new Error(items.metadata.fromCache ? '자료를 받지 못했어요. 인터넷 연결을 확인해 주세요.' : '아직 올린 수기 자료가 없어요.');
         return {
           items: items.docs.map((d) => ({ ...d.data(), id: d.id })),
           chats: chats.docs.map((d) => ({ ...d.data(), id: d.id })),
+          surveys: surveys.docs.map((d) => ({ ...d.data(), id: d.id })),
           stats: Object.fromEntries(stats.docs.map((d) => [d.id, d.data()])),
         };
       } catch (error) {
@@ -51,6 +55,7 @@ export function startPaperSync({ db, uid, api }) {
       const data = { ...JSON.parse(JSON.stringify(fields)), updatedAt: new Date().toISOString(), by: uid };
       return setDoc(doc(db, TABLES[table], id), data, { mergeFields: Object.keys(data) });
     },
+    recordingApi: (action, payload) => api('/api/paper', action, payload),
     image: async (id) => {
       const r = await api('/api/paper', 'image', { id });
       return { main: `data:image/jpeg;base64,${r.main}`, mark: `data:image/jpeg;base64,${r.mark}` };

@@ -135,4 +135,9 @@ body[data-view='wide'] .paper-desk .grade-read { position: static; top: auto; ma
 .paper-proof { margin: 0; padding: var(--space-sm); border-radius: var(--radius-input); background: var(--color-paper-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .paper-tabs { display: flex; flex-wrap: wrap; gap: var(--space-2xs); }
 .paper-break { padding-block: var(--space-2xs); border-top: var(--rule-hair) solid var(--color-rule); }
+.paper-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.paper-lines { display: grid; gap: var(--space-3xs); }
+.paper-matrix td { min-width: 9rem; vertical-align: top; }
+.paper-matrix thead .meta { display: block; font-weight: normal; white-space: normal; }
+.paper-matrix tbody th { position: sticky; left: 0; z-index: var(--z-base); background: var(--color-paper); }
 .paper-design { display: grid; gap: var(--space-md); margin: 0; padding: 0; list-style: none; }

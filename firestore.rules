@@ -203,6 +203,20 @@ service cloud.firestore {
       allow read, create, update: if isAdmin();
       allow delete: if false;
     }
+    // 학생별 설문 응답은 올리는 도구만 쓴다. 면담 기록은 관리자가 쓴다.
+    // 녹음 정보는 서버 함수만 쓴다. 녹음 파일(Storage paper-recordings/…)은 브라우저가 직접 읽지 못하고 api/paper.js로만 주고받는다.
+    match /paperSurveys/{code} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    match /paperInterviews/{code} {
+      allow read, create, update: if isAdmin();
+      allow delete: if false;
+    }
+    match /paperRecordings/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
 
     match /{document=**} {
       allow read, write: if false;

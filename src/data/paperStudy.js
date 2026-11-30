@@ -6,6 +6,12 @@ import { CHECKLIST_NONE, PROOF_METHOD_OPTIONS, REVISION_CHECKLIST } from './rese
 import { RESEARCH_PROPOSITIONS } from './researchPropositions.js';
 
 export const PAPER_ID = /^P\d{2}-w[1-3]-[1-3]$/;
+export const PAPER_CODE = /^P\d{2}$/;
+
+/** 면담 녹음: 서버 함수가 한 번에 주고받을 수 있는 크기(4.5MB, base64로 커짐)에 맞춰 나눈다 */
+export const RECORDING_ID = /^rec-[a-z0-9-]{1,40}$/;
+export const RECORDING_PART = 3 * 1024 * 1024;
+export const RECORDING_PARTS_MAX = 66; // 약 200MB
 
 /** 채점자 자리. r1은 확인·채점 화면(차시가 보임, AI 채점을 볼 수 있음), 나머지는 블라인드 채점 화면만 쓴다 */
 export const PAPER_RATERS = [
@@ -13,6 +19,8 @@ export const PAPER_RATERS = [
   { id: 'r2', label: '채점자 2 (블라인드)' },
   { id: 'r3', label: '채점자 3 (블라인드)' },
 ];
+/** 점수 출처(연구 분석, 학생별 결과, 면담 후보) */
+export const PAPER_SOURCES = [...PAPER_RATERS, { id: 'avg', label: '채점자 1과 2의 평균' }];
 export const BLIND_RATERS = PAPER_RATERS.filter((r) => r.id !== 'r1');
 
 /** 2차시에 옮겨 적은 증명을 MIZOU 대화의 AI 답과 비교한 결과(연구자가 고름) */

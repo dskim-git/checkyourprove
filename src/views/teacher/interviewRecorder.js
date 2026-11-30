@@ -10,8 +10,26 @@ const PREFERRED_TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'a
 
 export const canRecord = () => typeof window !== 'undefined' && typeof window.MediaRecorder !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia);
 
-/** student: { id, pseudonym, sample }, sessionLabel: 문자열, allowed(): 녹음 동의 확인 여부, onChange(): 녹음 목록이 바뀐 뒤 */
-export function createRecorder({ student, sessionLabel, allowed, onChange = () => {} }) {
+/** 앱 수업의 녹음이 쓰는 저장소 */
+const appStore = ({ student, sessionLabel }) => ({
+  list: () => listRecordings({ studentId: student.id }),
+  inMemory: recordingsInMemory,
+  save: (rec) => saveRecording({ ...rec, studentId: student.id, pseudonym: student.pseudonym, sessionLabel, sample: Boolean(student.sample) }),
+  remove: (rec) => deleteRecording(rec.id),
+  fileName: recordingFileName,
+});
+
+/**
+ * allowed(): 녹음 동의 확인 여부, onChange(): 녹음 목록이 바뀐 뒤
+ * store를 주지 않으면 앱 수업의 저장소를 쓴다(student: { id, pseudonym, sample }, sessionLabel: 문자열).
+ * store: { list(), inMemory(), save(녹음), remove(녹음), fileName(녹음) }에 다음을 더할 수 있다:
+ *   open(녹음, onPart): 파일을 받아야 들을 수 있는 녹음의 Blob, retry(): 올리지 못한 녹음을 다시 올림
+ * footHtml: 목록 아래의 안내, bitsPerSecond: 녹음 음질
+ */
+export function createRecorder({
+  student, sessionLabel, allowed, onChange = () => {}, store = appStore({ student, sessionLabel }), bitsPerSecond = null,
+  footHtml = '음성을 글로 옮기는 전사는 서버를 연결한 뒤에 제공합니다. 모든 녹음은 <a href="#/teacher/recordings">녹음 관리</a>에서 볼 수 있습니다.',
+}) {
   let el = null;
   let state = 'idle'; // idle | starting | recording | paused | saving
   let media = null;
@@ -25,6 +43,8 @@ export function createRecorder({ student, sessionLabel, allowed, onChange = () =
   let list = [];
   let urls = [];
   let inMemory = false;
+  let disposed = false;
+  const opened = new Map(); // 녹음 id → 받은 파일
 
   const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
   const runningMs = () => elapsed + (state === 'recording' ? now() - resumedAt : 0);
@@ -35,13 +55,16 @@ export function createRecorder({ student, sessionLabel, allowed, onChange = () =
   }
 
   async function refresh() {
-    list = await listRecordings({ studentId: student.id });
-    inMemory = await recordingsInMemory();
+    const [nextList, nextMemory] = [await store.list(), await store.inMemory()];
+    if (disposed) return;
+    list = nextList;
+    inMemory = nextMemory;
     render();
   }
 
   function controls() {
-    if (!allowed()) return '<p class="meta" data-rec-locked>학생 면담 동의, 보호자 동의, 녹음 동의를 모두 표시하면 녹음할 수 있습니다.</p>';
+    // 녹음 중에는 동의 표시가 바뀌어도 멈추거나 저장할 수 있어야 한다
+    if (state === 'idle' && !allowed()) return '<p class="meta" data-rec-locked>학생 면담 동의, 보호자 동의, 녹음 동의를 모두 표시하면 녹음할 수 있습니다.</p>';
     if (!canRecord()) return '<p class="meta">이 브라우저에서는 녹음할 수 없습니다. 최신 크롬·엣지·사파리에서 열어 주세요.</p>';
     const time = `<span class="rec__time num" data-rec-time>${formatDuration(runningMs())}</span>`;
     if (state === 'idle') return `<div class="actions actions--start"><button type="button" class="button button--primary" data-rec="start">녹음 시작</button></div>`;
@@ -61,14 +84,17 @@ export function createRecorder({ student, sessionLabel, allowed, onChange = () =
     if (!list.length) return '<p class="empty-text">이 학생의 녹음이 없습니다.</p>';
     // 녹음은 학생마다 여러 개를 따로 저장한다. 오래된 것부터 녹음 1, 2, …
     return `<ul class="rec__list">${list.map((r, i) => {
-      const url = r.url || (r.blob ? URL.createObjectURL(r.blob) : ''); // 서버 녹음은 내려받기 주소(4-4)
+      const file = r.blob ?? opened.get(r.id);
+      const url = r.url || (file ? URL.createObjectURL(file) : ''); // 앱 수업의 서버 녹음은 내려받기 주소(4-4)
       if (url) urls.push(url);
       const n = list.length - i;
       return `<li class="rec__item" data-rec-id="${escapeHtml(r.id)}">
-        <p class="rec__meta"><strong>녹음 ${n}</strong><span>${escapeHtml(formatDateTime(r.createdAt))}</span><span class="meta">${formatDuration(r.durationMs)}, ${formatSize(r.size)}</span></p>
+        <p class="rec__meta"><strong>녹음 ${n}</strong>${store.retry && r.pending ? '<span class="tag tag--warn">올리기 전</span>' : ''}${r.deleting ? '<span class="tag tag--warn">지우는 중에 멈춤</span>' : ''}<span>${escapeHtml(formatDateTime(r.createdAt))}</span><span class="meta">${formatDuration(r.durationMs)}, ${formatSize(r.size)}</span></p>
         ${url ? audioPlayerHtml({ url, label: `녹음 ${n} 듣기`, durationMs: r.durationMs }) : ''}
         <div class="actions actions--start">
-          ${url ? `<a class="button button--ghost button--small" href="${url}" download="${escapeHtml(recordingFileName(r))}">내려받기</a>` : ''}
+          ${url ? `<a class="button button--ghost button--small" href="${url}" download="${escapeHtml(store.fileName(r))}">내려받기</a>` : ''}
+          ${!url && store.open && !r.deleting ? '<button type="button" class="button button--secondary button--small" data-rec="open">듣기·내려받기 준비</button>' : ''}
+          ${store.retry && r.pending ? '<button type="button" class="button button--secondary button--small" data-rec="retry">다시 올리기</button>' : ''}
           <button type="button" class="button button--ghost button--small" data-rec="delete">지우기</button>
         </div>
       </li>`;
@@ -83,7 +109,7 @@ export function createRecorder({ student, sessionLabel, allowed, onChange = () =
       <h3 class="an-sub">이 학생의 녹음 (${list.length}${list.length > 1 ? `, 모두 ${formatDuration(list.reduce((s, r) => s + (r.durationMs ?? 0), 0))}` : ''})</h3>
       ${list.length ? '<p class="meta">녹음할 때마다 따로 저장되어 이 학생에게 모두 모입니다. 면담을 나누어 녹음해도 됩니다.</p>' : ''}
       ${listHtml()}
-      <p class="meta">음성을 글로 옮기는 전사는 서버를 연결한 뒤에 제공합니다. 모든 녹음은 <a href="#/teacher/recordings">녹음 관리</a>에서 볼 수 있습니다.</p>`;
+      <p class="meta">${footHtml}</p>`;
     bindPlayers(el);
   }
 
@@ -98,6 +124,14 @@ export function createRecorder({ student, sessionLabel, allowed, onChange = () =
     render();
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (disposed || !allowed()) {
+        // 마이크를 허락하기 전에 화면을 떠났거나 동의 표시를 지웠다: 녹음하지 않고 마이크를 끈다
+        stream.getTracks().forEach((t) => t.stop());
+        stream = null;
+        state = 'idle';
+        render();
+        return;
+      }
     } catch {
       state = 'idle';
       message = '마이크를 쓸 수 없습니다. 브라우저 주소창의 마이크 권한을 확인해 주세요.';
@@ -105,7 +139,7 @@ export function createRecorder({ student, sessionLabel, allowed, onChange = () =
       return;
     }
     const mimeType = PREFERRED_TYPES.find((t) => window.MediaRecorder.isTypeSupported?.(t)) ?? '';
-    media = new window.MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+    media = new window.MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), ...(bitsPerSecond ? { audioBitsPerSecond: bitsPerSecond } : {}) });
     chunks = [];
     media.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
     media.start(1000);
@@ -145,10 +179,7 @@ export function createRecorder({ student, sessionLabel, allowed, onChange = () =
         stream?.getTracks().forEach((t) => t.stop());
         const type = media.mimeType || chunks[0]?.type || 'audio/webm';
         const blob = new Blob(chunks, { type });
-        await saveRecording({
-          id: newId('rec'), studentId: student.id, pseudonym: student.pseudonym, sessionLabel, sample: Boolean(student.sample),
-          createdAt: startedAt, durationMs, mimeType: type, size: blob.size, blob,
-        });
+        await store.save({ id: newId('rec'), createdAt: startedAt, durationMs, mimeType: type, size: blob.size, blob });
         media = null;
         stream = null;
         chunks = [];
@@ -171,12 +202,27 @@ export function createRecorder({ student, sessionLabel, allowed, onChange = () =
     if (act === 'pause') return pause();
     if (act === 'resume') return resume();
     if (act === 'stop') return stop();
-    if (act === 'delete') {
-      if (!window.confirm('이 녹음 파일을 지울까요? 지우면 되살릴 수 없습니다.')) return;
-      await deleteRecording(b.closest('[data-rec-id]').dataset.recId);
-      await refresh();
-      onChange();
+    const rec = list.find((r) => r.id === b.closest('[data-rec-id]')?.dataset.recId);
+    if (!rec || (act === 'delete' && !window.confirm('이 녹음 파일을 지울까요? 지우면 되살릴 수 없습니다.'))) return undefined;
+    message = '';
+    b.disabled = true;
+    try {
+      if (act === 'open') {
+        b.textContent = '받는 중…';
+        opened.set(rec.id, await store.open(rec, (n, all) => { b.textContent = `받는 중 ${n}/${all}`; }));
+      } else if (act === 'retry') {
+        b.textContent = '올리는 중…';
+        if (!await store.retry()) message = '아직 올리지 못했습니다. 녹음은 이 기기에 남아 있습니다. 인터넷 연결을 확인하고 다시 눌러 주세요.';
+      } else if (act === 'delete') {
+        await store.remove(rec);
+        opened.delete(rec.id);
+      }
+    } catch (error) {
+      message = error?.message || '처리하지 못했습니다. 다시 해 주세요.';
     }
+    await refresh();
+    if (act !== 'open') onChange();
+    return undefined;
   }
 
   return {
@@ -190,13 +236,16 @@ export function createRecorder({ student, sessionLabel, allowed, onChange = () =
       refresh();
     },
     get state() { return state; },
+    refresh,
     stop,
     dispose() {
+      disposed = true;
       if (state === 'recording' || state === 'paused') stop();
       else stream?.getTracks().forEach((t) => t.stop());
       window.clearInterval(timer);
       el?.removeEventListener('click', onClick);
       revoke();
+      opened.clear();
     },
   };
 }

@@ -145,22 +145,25 @@ export function unselectStudent(studentId) {
 
 export const recordOf = (studentId) => getInterviews().records[studentId] ?? null;
 
+/** 빈 면담 기록(자동 질문을 넣어서) */
+export const newRecord = (questions = []) => ({
+  status: 'planned',
+  scheduledAt: '',
+  interviewer: '',
+  consent: Object.fromEntries(INTERVIEW_CONSENTS.map((c) => [c.id, null])),
+  questions: questions.map((q) => ({ answer: '', ...q })),
+  memo: '',
+  createdAt: now(),
+  updatedAt: now(),
+  doneAt: null,
+  history: [{ at: now(), status: 'planned' }],
+});
+
 /** 면담 기록을 처음 만든다(자동 질문을 넣어서). 이미 있으면 그대로 돌려준다. */
 export function ensureRecord(studentId, questions = []) {
   const d = getInterviews();
   if (!d.records[studentId]) {
-    d.records[studentId] = {
-      status: 'planned',
-      scheduledAt: '',
-      interviewer: '',
-      consent: Object.fromEntries(INTERVIEW_CONSENTS.map((c) => [c.id, null])),
-      questions: questions.map((q) => ({ answer: '', ...q })),
-      memo: '',
-      createdAt: now(),
-      updatedAt: now(),
-      doneAt: null,
-      history: [{ at: now(), status: 'planned' }],
-    };
+    d.records[studentId] = newRecord(questions);
     save();
   }
   return d.records[studentId];
@@ -170,20 +173,15 @@ export function ensureRecord(studentId, questions = []) {
 export const consentComplete = (record) => INTERVIEW_CONSENTS.filter((c) => c.required).every((c) => Boolean(record?.consent?.[c.id]));
 
 /**
- * 기록을 고친다. 동의 확인 전에는 "완료"로 바꿀 수 없다(false를 돌려줌).
+ * 기록(r)을 고친다(저장은 부르는 쪽). 동의 확인 전에는 "완료"로 바꿀 수 없다(false를 돌려줌).
  * patch: { scheduledAt, interviewer, memo, status, consent: { id: 날짜|null } }
  */
-export function updateRecord(studentId, patch) {
-  const r = recordOf(studentId);
-  if (!r) return false;
+export function applyRecordPatch(r, patch) {
   const { consent, status, ...rest } = patch;
   if (consent) r.consent = { ...r.consent, ...consent };
   Object.assign(r, rest);
   if (status && status !== r.status) {
-    if (status === 'done' && !consentComplete(r)) {
-      save();
-      return false;
-    }
+    if (status === 'done' && !consentComplete(r)) return false;
     r.status = status;
     r.doneAt = status === 'done' ? now() : null;
     r.history.push({ at: now(), status });
@@ -195,8 +193,15 @@ export function updateRecord(studentId, patch) {
     r.history.push({ at: now(), status: 'planned' });
   }
   r.updatedAt = now();
-  save();
   return true;
+}
+
+export function updateRecord(studentId, patch) {
+  const r = recordOf(studentId);
+  if (!r) return false;
+  const ok = applyRecordPatch(r, patch);
+  save();
+  return ok;
 }
 
 export function updateQuestion(studentId, questionId, patch) {

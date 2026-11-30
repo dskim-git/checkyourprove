@@ -11,7 +11,10 @@ const TABS = [
   { id: 'home', label: '확인·채점', href: '#/admin/paper' },
   { id: 'blind', label: '블라인드 채점', href: '#/admin/paper/blind' },
   { id: 'chats', label: 'AI 대화', href: '#/admin/paper/chats' },
+  { id: 'students', label: '학생별 결과', href: '#/admin/paper/students' },
   { id: 'analysis', label: '연구 분석', href: '#/admin/paper/analysis' },
+  { id: 'interviews', label: '면담', href: '#/admin/paper/interviews' },
+  { id: 'recordings', label: '녹음 관리', href: '#/admin/paper/recordings' },
   { id: 'design', label: '설계 근거', href: '#/admin/paper/design' },
 ];
 

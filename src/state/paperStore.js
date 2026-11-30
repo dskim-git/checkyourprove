@@ -5,6 +5,9 @@
 //   ratings 블라인드 채점 { item, rater, scores, completeness, actualMethod, note, gradedAt }. id = P01-w1-1_r2
 //   chatReviews 대화 확인 { props: { 번호: [명제] }, tags: { 번호: [태그] }, whole: { 명제: [태그] }, copy: { 명제: 비교 }, note, ai, doneAt }
 //   design  설계 근거 { title, kind, finding, evidence, reflected, check, draft, removed }
+//   interviews 면담 { selection: { types, reasons, note, at } | null, status, scheduledAt, interviewer, consent, questions, memo, history … }. id = P01
+//   recordings 녹음 정보 { code, createdAt, durationMs, mimeType, size, parts }: 서버 함수만 쓴다(파일은 state/paperRecordings.js)
+//   surveys 학생별 사전·사후 설문 { code, class, pre: [20개] | null, post, resubmitted }: 바꾸지 않음
 //   stats   설문 통계처럼 미리 계산한 값(학생별 응답은 넣지 않음)
 // 수기 화면을 열 때만 받는다. 고친 값은 잠시 모았다가 바뀐 칸만 쓴다.
 
@@ -14,9 +17,10 @@ import { BLIND_RATERS, paperFields } from '../data/paperStudy.js';
 let backend = null;
 let loading = null;
 let items = new Map();
-const emptyTables = () => ({ reviews: new Map(), ratings: new Map(), chatReviews: new Map(), design: new Map() });
+const emptyTables = () => ({ reviews: new Map(), ratings: new Map(), chatReviews: new Map(), design: new Map(), interviews: new Map(), recordings: new Map() });
 let tables = emptyTables();
 let chats = new Map();
+let surveys = new Map();
 let stats = {};
 let saveState = 'idle'; // idle | saving | saved | error
 let timer = null;
@@ -33,7 +37,7 @@ export function onPaperChange(fn) {
   return () => listeners.delete(fn);
 }
 
-/** { load() → { items, stats, chats }, save(표, id, fields) → Promise, image(id) → Promise<{ main, mark }>, blindImage(id) → Promise<주소> } */
+/** { load() → { items, stats, chats, surveys }, recordingApi(동작, 값) → Promise, save(표, id, fields) → Promise, image(id) → Promise<{ main, mark }>, blindImage(id) → Promise<주소> } */
 export function setPaperBackend(next) {
   clearTimeout(timer);
   backend = next;
@@ -41,6 +45,7 @@ export function setPaperBackend(next) {
   items = new Map();
   tables = emptyTables();
   chats = new Map();
+  surveys = new Map();
   stats = {};
   saveState = 'idle';
   dirty.clear();
@@ -59,6 +64,7 @@ export function loadPaper() {
     items = new Map(data.items.map((i) => [i.id, i]));
     stats = data.stats ?? {};
     chats = new Map((data.chats ?? []).map((c) => [c.id, c]));
+    surveys = new Map((data.surveys ?? []).map((x) => [x.id, x]));
     emit();
   }).catch((error) => {
     if (backend === mine) loading = null;
@@ -82,6 +88,12 @@ export function applyRemotePaper(table, list) {
   emit();
 }
 
+/** 서버 함수가 방금 쓴 문서 하나(구독으로 오기 전에 화면에 먼저 보여 준다) */
+export function applyPaperRow(table, row) {
+  tables[table].set(row.id, row);
+  emit();
+}
+
 export const paperItems = () => [...items.values()].sort((a, b) => a.id.localeCompare(b.id));
 export const paperItem = (id) => items.get(id) ?? null;
 export const paperStats = (name) => stats[name] ?? null;
@@ -93,6 +105,10 @@ export const paperChat = (code) => chats.get(code) ?? null;
 export const chatReview = (code) => tables.chatReviews.get(code) ?? {};
 /** 이 말이 다룬 명제들: 고친 값이 있으면 그것 */
 export const chatProps = (code, i) => chatReview(code).props?.[i] ?? chats.get(code)?.messages[i]?.props ?? [];
+export const paperSurvey = (code) => surveys.get(code) ?? null;
+export const paperCodes = () => [...new Set([...items.values()].map((i) => i.code))].sort();
+export const paperInterview = (code) => tables.interviews.get(code) ?? null;
+export const recordingRows = () => [...tables.recordings.values()];
 export const designNote = (id) => tables.design.get(id) ?? null;
 export const designNotes = () => [...tables.design.values()].filter((d) => !d.removed)
   .sort((a, b) => String(a.createdAt ?? '').localeCompare(String(b.createdAt ?? '')) || a.id.localeCompare(b.id));
@@ -145,6 +161,8 @@ export const savePaperReview = (id, patch) => (items.has(id) ? savePaper('review
 export const savePaperRating = (id, rater, patch) => (items.has(id) && BLIND_RATERS.some((r) => r.id === rater)
   ? savePaper('ratings', ratingId(id, rater), { item: id, rater, ...patch }) : undefined);
 export const saveChatReview = (code, patch) => (chats.has(code) ? savePaper('chatReviews', code, patch) : undefined);
+export const savePaperInterview = (code, patch) => (paperCodes().includes(code) ? savePaper('interviews', code, patch) : undefined);
+export const paperRecordingApi = (action, payload) => (backend ? backend.recordingApi(action, payload) : Promise.reject(new Error('서버에 연결되지 않았어요.')));
 export const saveDesignNote = (id, patch) => savePaper('design', id, patch);
 
 function savePaper(table, id, patch) {

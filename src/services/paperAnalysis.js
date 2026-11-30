@@ -263,7 +263,7 @@ const fieldText = (f, v) => {
 /** 엑셀이 수식으로 여기지 않게 한다(학생이 쓴 글은 =, +, -로 시작할 수 있다) */
 const safe = (v) => (typeof v === 'string' && /^[=+\-@\t\r]/.test(v) ? `'${v}` : v);
 
-const toCsv = (rows) => `\uFEFF${rows.map((row) => row.map((v) => csvCell(safe(v))).join(',')).join('\r\n')}`;
+export const toCsv = (rows) => `\uFEFF${rows.map((row) => row.map((v) => csvCell(safe(v))).join(',')).join('\r\n')}`;
 
 /** 채점한 증명 × 채점자마다 한 줄(통계 프로그램에서 일치도를 구할 때) */
 export function ratingsCsv(items) {

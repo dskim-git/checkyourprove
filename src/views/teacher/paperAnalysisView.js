@@ -2,7 +2,7 @@
 // 사전·사후 설문(미리 계산한 통계), 증명 점수(선생님이 채점을 끝낸 것만), 학생이 쓴 답(확신·증명법·체크·반영 비율·서술)을 그래프와 표로 본다.
 // 설문은 학생별 응답을 올리지 않았으므로 미리 나눈 묶음(전체, 일부 학생 제외, 반별)만 고를 수 있다.
 
-import { paperFields, PAPER_METHODS, PAPER_RATERS, PAPER_STAGES } from '../../data/paperStudy.js';
+import { paperFields, PAPER_METHODS, PAPER_SOURCES, PAPER_STAGES } from '../../data/paperStudy.js';
 import { RUBRIC_TOTAL } from '../../data/rubric.js';
 import { aiAgreement, answerSummary, checklistMatch, raterPairs, ratioImprove, readingSummary, scoreSummary } from '../../services/paperAnalysis.js';
 import { isConfirmed, paperItems, paperStats, paperValue, scoresFrom } from '../../state/paperStore.js';
@@ -23,7 +23,6 @@ const SURVEY_SERIES = [
   { key: 'pre', label: '사전', short: '사전', cls: 'mine' },
   { key: 'post', label: '사후', short: '사후', cls: 'final' },
 ];
-const SOURCES = [...PAPER_RATERS, { id: 'avg', label: '채점자 1과 2의 평균' }];
 const OPEN = PAPER_STAGES.flatMap((s) => paperFields(s.n).filter((f) => f.open).map((f) => ({ id: `${s.n}-${f.key}`, stage: s.n, key: f.key, label: `${s.short} ${f.label}` })));
 const table = (head, rows, label) => `<div class="table-wrap" role="region" aria-label="${escapeHtml(label)}" tabindex="0"><table class="data-table data-table--compact">
   <thead><tr>${head.map((h) => `<th scope="col">${escapeHtml(h)}</th>`).join('')}</tr></thead>
@@ -71,7 +70,7 @@ function scoreSection(items, source) {
   const s = scoreSummary(items, source);
   const graded = items.filter((i) => scoresFrom(i.id, source)).length;
   const intro = `<h2 id="pa-score" class="section-title">증명 점수 (${RUBRIC_TOTAL}점 만점)</h2>
-    <p class="meta">점수 출처는 ${escapeHtml(SOURCES.find((x) => x.id === source).label)}입니다. 채점을 끝낸 점수만 씁니다(AI 제안 점수는 쓰지 않음). 지금까지 증명 ${items.length}개 중 ${graded}개를 채점했습니다. 차시를 비교할 때는 세 차시를 모두 채점한 것만 씁니다.</p>`;
+    <p class="meta">점수 출처는 ${escapeHtml(PAPER_SOURCES.find((x) => x.id === source).label)}입니다. 채점을 끝낸 점수만 씁니다(AI 제안 점수는 쓰지 않음). 지금까지 증명 ${items.length}개 중 ${graded}개를 채점했습니다. 차시를 비교할 때는 세 차시를 모두 채점한 것만 씁니다.</p>`;
   if (!s.triples) return `<section class="panel" aria-labelledby="pa-score">${intro}${notice('eye', '아직 비교할 점수가 없습니다', '한 학생의 같은 명제를 1~3차시 모두 채점하면 여기에 그래프가 나옵니다.')}</section>`;
   const bound = Math.max(2, Math.ceil(Math.max(...s.points.flatMap((p) => [Math.abs(p.x), Math.abs(p.y)])) / 2) * 2);
   return `<section class="panel" aria-labelledby="pa-score">${intro}
@@ -220,7 +219,7 @@ export function renderPaperAnalysis(root) {
           <div class="paper-filter"><div class="field"><label class="field__label" for="pa-class">반</label>
             <select class="field__select" id="pa-class" name="klass">${[['all', '전체'], ['9', '9반'], ['10', '10반']].map(([v, t]) => `<option value="${v}"${v === view.klass ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
             <div class="field"><label class="field__label" for="pa-source">점수 출처</label>
-            <select class="field__select" id="pa-source" name="source">${SOURCES.map((s) => `<option value="${s.id}"${s.id === view.source ? ' selected' : ''}>${escapeHtml(s.label)}</option>`).join('')}</select></div>
+            <select class="field__select" id="pa-source" name="source">${PAPER_SOURCES.map((s) => `<option value="${s.id}"${s.id === view.source ? ' selected' : ''}>${escapeHtml(s.label)}</option>`).join('')}</select></div>
             <label class="check"><input type="checkbox" name="confirmed"${view.confirmed ? ' checked' : ''}><span>확인한 답만 쓰기 <span class="meta">답 ${items.length}개 중 ${confirmed}개를 확인했습니다. 점수에는 적용되지 않습니다(채점을 끝낸 것만 씀).</span></span></label></div>
         </section>
         ${scoreSection(items, view.source)}

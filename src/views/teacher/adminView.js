@@ -894,6 +894,8 @@ export function renderAdminBoard(root) {
       <ul class="task-grid">
         ${tile('#/admin/paper', '종이 활동지', '확인·채점', '손글씨와 판독한 답을 나란히 보고 채점합니다')}
         ${tile('#/admin/paper/analysis', '설문과 활동지', '연구 분석', '결과를 그래프와 표로 봅니다')}
+        ${tile('#/admin/paper/students', '학생마다', '학생별 결과', '점수, 답, AI 대화, 설문을 모아 봅니다')}
+        ${tile('#/admin/paper/interviews', '후보와 기록', '면담', '면담할 학생을 정하고 기록합니다')}
       </ul>
     </section>` : ''}
     <section class="panel" aria-labelledby="ab-log">

@@ -7,7 +7,8 @@
 // 서버 연결(firebase 모드, 로드맵 4-4): 예시 학생이 아닌 녹음은 Firebase Storage(담당 교사·관리자만)로 올린다(firebase/recordingSync.js).
 //   먼저 이 기기에 pending으로 두고 올린 뒤 지운다. 실패하면 남겨 두었다가 다음 목록 때 다시 올린다(면담 중 녹음을 잃지 않게).
 //   서버 녹음은 blob 대신 url(내려받기 주소)로 재생·내려받기 한다. 전사(transcript)는 서버 함수가 음성 인식 API로 채운다(5단계 뒤).
-import { isFirebase } from './appMode.js';
+import { isFirebase, storageKey } from './appMode.js';
+import { createBlobStore } from './blobStore.js';
 
 let backend = null;
 /** { list(), upload(rec) → 성공 여부, remove(id), removeAll() } */
@@ -16,59 +17,12 @@ export function setRecordingBackend(b) {
 }
 const isSampleRec = (rec) => Boolean(rec?.sample) || String(rec?.studentId).startsWith('sample-');
 
-import { storageKey } from './appMode.js';
-
-const DB_NAME = storageKey('checkyourprove.prototype.recordings');
-const STORE = 'recordings';
-const memory = new Map();
-let dbPromise = null;
-let usingMemory = false;
-
-function openDb() {
-  if (dbPromise) return dbPromise;
-  dbPromise = new Promise((resolve) => {
-    try {
-      if (typeof indexedDB === 'undefined') throw new Error('no indexedDB');
-      const req = indexedDB.open(DB_NAME, 1);
-      req.onupgradeneeded = () => req.result.createObjectStore(STORE, { keyPath: 'id' });
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => {
-        usingMemory = true;
-        resolve(null);
-      };
-    } catch {
-      usingMemory = true;
-      resolve(null);
-    }
-  });
-  return dbPromise;
-}
+const local = createBlobStore(storageKey('checkyourprove.prototype.recordings'));
 
 /** IndexedDB를 쓰지 못해 메모리에만 두는 중인가 */
-export const recordingsInMemory = async () => {
-  await openDb();
-  return usingMemory;
-};
-
-function run(mode, fn) {
-  return openDb().then((db) => {
-    if (!db) return fn(null);
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE, mode);
-      const store = tx.objectStore(STORE);
-      const req = fn(store);
-      tx.oncomplete = () => resolve(req?.result);
-      tx.onerror = () => reject(tx.error);
-    });
-  });
-}
-
-/** 녹음 목록 (새것부터) */
-const localAll = async () => (await run('readonly', (store) => (store ? store.getAll() : null))) ?? [...memory.values()];
-const localDelete = async (id) => {
-  memory.delete(id);
-  await run('readwrite', (store) => (store ? store.delete(id) : null));
-};
+export const recordingsInMemory = () => local.inMemory();
+const localAll = () => local.all();
+const localDelete = (id) => local.remove(id);
 
 /** 올리지 못한 녹음을 다시 올린다(서버 모드) */
 async function retryPending() {
@@ -93,8 +47,7 @@ export async function listRecordings({ studentId = null } = {}) {
 export async function saveRecording(rec) {
   const pending = isFirebase && !isSampleRec(rec);
   const full = { transcript: null, ...rec, size: rec.size ?? rec.blob?.size ?? 0, ...(pending ? { pending: true } : {}) };
-  await run('readwrite', (store) => (store ? store.put(full) : null));
-  if (usingMemory) memory.set(full.id, full);
+  await local.put(full);
   // 서버 모드: 바로 올리고, 올리면 기기 사본을 지운다
   if (pending && backend && await backend.upload(full)) {
     await localDelete(full.id);
@@ -109,8 +62,7 @@ export async function deleteRecording(id) {
 }
 
 export async function deleteAllRecordings() {
-  memory.clear();
-  await run('readwrite', (store) => (store ? store.clear() : null));
+  await local.clear();
   if (isFirebase) await backend?.removeAll();
 }
 

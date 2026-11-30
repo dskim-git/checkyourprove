@@ -24,3 +24,6 @@ export { renderPaperAnalysis } from './paperAnalysisView.js';
 export { renderPaperBlind } from './paperBlindView.js';
 export { renderPaperChats, renderPaperChat } from './paperChatView.js';
 export { renderPaperDesign } from './paperDesignView.js';
+export { renderPaperStudents, renderPaperStudent } from './paperStudentsView.js';
+export { renderPaperInterviews, renderPaperInterview } from './paperInterviewView.js';
+export { renderPaperRecordings } from './paperRecordingsView.js';
