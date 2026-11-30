@@ -279,7 +279,7 @@ async function teacherAction(action, { token, body }) {
       levels: Object.fromEntries(Object.entries(c?.levels ?? {}).slice(0, 11).map(([k, v]) => [s200(k, 4), s200(v, 300)])),
     })).filter((c) => c.id);
     if (!rubric.length) throw new HttpError(400, '루브릭이 없어요.');
-    input = { proofText, chosenMethod: s200(body.chosenMethod, 40), rubric, source: body.source === 'ink' ? 'ink' : 'text' };
+    input = { proofText, chosenMethod: s200(body.chosenMethod, 40), rubric, source: /ink/i.test(String(body.source ?? body.proofSource ?? '')) ? 'ink' : 'text' };
   } else {
     const messages = (Array.isArray(body.messages) ? body.messages : []).slice(0, 80)
       .filter((m) => m && (m.role === 'student' || m.role === 'ai'))

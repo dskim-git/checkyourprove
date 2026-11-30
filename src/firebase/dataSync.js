@@ -20,6 +20,8 @@ import { applyRemoteAttempts, setAttemptBackend } from '../state/attemptStore.js
 import { applyRemoteAdminSettings, applyRemoteRequests } from '../state/adminStore.js';
 import { startTeacherSync, stopTeacherSync, syncTeacherSessions } from './teacherSync.js';
 import { startRecordingSync, stopRecordingSync } from './recordingSync.js';
+import { startPaperSync, stopPaperSync } from './paperSync.js';
+import { flushPaper } from '../state/paperStore.js';
 
 let ctx = null; // { db, uid, role, call(path, action, payload), notify(message) }
 let user = null; // 내 users 문서
@@ -240,6 +242,7 @@ function stop() {
   resetVerified();
   stopTeacherSync();
   stopRecordingSync();
+  stopPaperSync();
   unsubs.forEach((u) => u());
   unsubs = [];
   sessionUnsubs.forEach((u) => u());
@@ -323,6 +326,8 @@ export function updateDataSync(next, selfUser) {
   const first = [...startTeacherSync({ db, uid: ctx.uid, role: ctx.role, call: ctx.call, notify: ctx.notify, emit })];
   if (isStaff() && ctx.app) startRecordingSync({ app: ctx.app, db, uid: ctx.uid }); // 4-4: 면담 녹음 Storage
 
+  if (ctx.role === 'admin') startPaperSync({ db, uid: ctx.uid, api: ctx.api }); // 수기 연구(관리자만, 화면을 열 때 받음)
+
   // 관리자 설정, 개인정보 요청
   first.push(new Promise((resolve) => {
     unsubs.push(onSnapshot(doc(db, 'settings', 'admin'), (snap) => {
@@ -393,9 +398,9 @@ export function updateDataSync(next, selfUser) {
 }
 
 /** 화면을 떠나거나 로그아웃하기 전에 바로 쓴다 */
-export const flushNow = () => flush();
+export const flushNow = () => Promise.all([flush(), flushPaper()]);
 
 if (typeof window !== 'undefined') {
-  window.addEventListener('pagehide', () => { flush(); });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
+  window.addEventListener('pagehide', () => { flushNow(); });
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
 }

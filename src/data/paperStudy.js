@@ -1,0 +1,60 @@
+// 수기 연구(앱을 만들기 전에 종이 활동지로 진행한 연구) 정의 — 관리자만 보는 화면에서 쓴다. 학생 자료는 코드에 넣지 않는다.
+// 활동지 한 장을 명제 3개로 나눈 것이 한 항목이다. 항목 id: P01-w1-1 (연구 번호 - w차시 - 명제)
+// 판독 초안(paperItems)은 바꾸지 않고, 관리자가 고친 값과 채점은 따로(paperReviews) 둔다.
+
+import { CHECKLIST_NONE, PROOF_METHOD_OPTIONS, REVISION_CHECKLIST } from './research.js';
+import { RESEARCH_PROPOSITIONS } from './researchPropositions.js';
+
+export const PAPER_ID = /^P\d{2}-w[1-3]-[1-3]$/;
+/** 명제 번호(1~3) → 앱의 연구 명제(활동지와 같은 명제) */
+export const paperProblem = (prop) => RESEARCH_PROPOSITIONS[prop - 1];
+
+export const PAPER_STAGES = [
+  { n: 1, label: '1차시 나의 증명', short: '1차시' },
+  { n: 2, label: '2차시 AI의 증명', short: '2차시' },
+  { n: 3, label: '3차시 최종 증명', short: '3차시' },
+];
+export const paperStage = (n) => PAPER_STAGES.find((s) => s.n === Number(n));
+
+/** 활동지에는 "기타" 증명법이 없다 */
+export const PAPER_METHODS = PROOF_METHOD_OPTIONS.filter((m) => m.id !== 'other');
+export const PAPER_CHECKS = [...REVISION_CHECKLIST, CHECKLIST_NONE];
+export const CONFIDENCE_OPTIONS = [1, 2, 3, 4, 5].map((n) => ({ id: n, label: `${n}개` }));
+/** 나의 답변 비율(칸 수, 한 칸은 10%). 반 칸까지 */
+export const RATIO_OPTIONS = Array.from({ length: 21 }, (_, i) => ({ id: i / 2, label: `나 ${i * 5}%, AI ${100 - i * 5}%` }));
+export const MARK_STYLES = [
+  { id: 'fill', label: '색칠·빗금' },
+  { id: 'number', label: '숫자' },
+  { id: 'line', label: '경계선' },
+  { id: 'mixed', label: '여러 방식을 섞음' },
+  { id: 'none', label: '표시 없음' },
+];
+
+const METHOD = { key: 'method', type: 'multi', label: '체크한 증명 방법', options: PAPER_METHODS };
+const PROOF = { key: 'proof', type: 'text', label: '증명', rows: 7 };
+const CONFIDENCE = { key: 'confidence', type: 'one', label: '확신 정도 (칠한 별)', options: CONFIDENCE_OPTIONS, none: '표시 없음', mark: true };
+const note = (label) => ({ key: 'note', type: 'text', label, rows: 2, open: true });
+
+/** 차시마다 학생이 답한 칸(활동지 순서대로). open: 서술 답, mark: 별·반영 비율 확대 그림을 함께 보여 줄 칸 */
+export const PAPER_FIELDS = {
+  1: [METHOD, PROOF, CONFIDENCE, note('증명에서 막힌 지점')],
+  2: [METHOD, PROOF, CONFIDENCE, note('AI 답변에서 특징적인 점')],
+  3: [
+    { key: 'checks', type: 'multi', label: '내 증명에서 보완할 점', options: PAPER_CHECKS },
+    { key: 'aiFix', type: 'text', label: 'AI 증명에서 보완할 점', rows: 2, open: true },
+    { key: 'helpful', type: 'text', label: 'AI의 답변 중 도움이 된 점', rows: 2, open: true },
+    METHOD,
+    { ...PROOF, label: '최종 증명' },
+    CONFIDENCE,
+    { key: 'mine', type: 'select', label: '반영 비율', options: RATIO_OPTIONS, none: '표시 없음 (자료 없음)' },
+    { key: 'markStyle', type: 'select', label: '반영 비율을 나타낸 방식', options: MARK_STYLES },
+  ],
+};
+export const paperFields = (stage) => PAPER_FIELDS[stage] ?? [];
+
+/** 증명의 판독이 맞았는지(처음 판독한 글 기준). 판독 정확도를 내는 데 쓴다 */
+export const READING_OPTIONS = [
+  { id: 'same', label: '그대로 맞음' },
+  { id: 'minor', label: '글자만 다름' },
+  { id: 'math', label: '수식·논리가 달라짐' },
+];

@@ -172,6 +172,21 @@ service cloud.firestore {
       allow write: if isSelf(uid);
     }
 
+    // ── 수기 연구(2026-11-30): 관리자만(교사도 볼 수 없다) ──
+    // 판독 초안과 통계는 올리는 도구(Admin SDK)만 쓰고, 고친 값과 채점은 관리자가 쓴다. 손글씨 이미지는 서버 함수 api/paper.js로만 본다.
+    match /paperItems/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    match /paperStats/{name} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    match /paperReviews/{id} {
+      allow read, create, update: if isAdmin();
+      allow delete: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

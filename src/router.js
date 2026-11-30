@@ -24,6 +24,7 @@
 //   #/settings(/:tab)                    내 설정: 계정, 화면·입력, 개인정보, 도움말 (학생·일반인, 교사·관리자의 개인 설정)
 //   #/teacher/settings(/:tab)            교사 설정: 학급·세션, 탐구 진행, 증명 연습(학급별), 채점·분석 보기
 //   #/admin(/:tab)                       관리자 설정: 사용자·가입, 연결표·요청, 연구 윤리, 연구 도구, AI, 연습 기본값, 공지·안내, 관리 기록
+//   #/admin/paper(/analysis|/:id)        수기 연구(관리자만): 종이 활동지 확인·채점 목록 / 연구 분석 / 활동지 하나(id = P01-w1-1)
 //                                        (예전 주소 #/teacher/admin(/links|/ethics)도 열림)
 //   #/practice/guide                     증명법 한눈에 보기(직접·간접 증명법 설명)
 //   #/demo-data                          시연 데이터: 이 브라우저의 기록을 파일로 내보내기·불러오기(시연 모드는 demo.html)
@@ -59,6 +60,9 @@ import { renderRecordings } from './views/teacher/recordingsView.js';
 import { renderAccount } from './views/accountView.js';
 import { renderAdmin } from './views/teacher/adminView.js';
 import { renderTeacherSettings } from './views/teacher/teacherSettingsView.js';
+import { renderPaperHome } from './views/teacher/paperHomeView.js';
+import { renderPaperReview } from './views/teacher/paperReviewView.js';
+import { renderPaperAnalysis } from './views/teacher/paperAnalysisView.js';
 import { renderSettings } from './views/settingsView.js';
 import { canTeach, currentUser, displayName, isAdmin } from './state/accountStore.js';
 import { isBrowserOnly, isDemo, isFirebase } from './state/appMode.js';
@@ -109,6 +113,9 @@ const ROUTES = [
   { section: 'account', tab: null, title: '내 설정', pattern: /^\/settings(?:\/(account|display|privacy|help))?$/, render: renderSettings },
   { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: '교사 설정', pattern: /^\/teacher\/settings(?:\/(sessions|research|practice|grading))?$/, render: renderTeacherSettings },
   { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '관리자 설정', pattern: /^\/admin(?:\/(users|links|ethics|tools|ai|practice|notices|data|audit))?$/, render: renderAdmin },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구', pattern: /^\/admin\/paper$/, render: renderPaperHome },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 분석', pattern: /^\/admin\/paper\/analysis$/, render: renderPaperAnalysis },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구', pattern: /^\/admin\/paper\/(P\d{2}-w[1-3]-[1-3])$/, render: renderPaperReview },
   { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '관리자 설정', pattern: /^\/teacher\/admin(?:\/(links|ethics))?$/, render: (root, [tab]) => renderAdmin(root, [tab ?? 'users']) },
 ];
 
@@ -217,10 +224,10 @@ document.addEventListener('click', (event) => {
 });
 
 // 서버의 계정 값이 바뀌면 다시 그릴 화면(계정·설정·관리자·교사 업무판과 교사 설정). 채점처럼 고르는 중인 값이 있는 화면은 다시 그리지 않는다.
-const LIVE = [/^\/account$/, /^\/settings/, /^\/admin/, /^\/teacher\/admin/, /^\/teacher$/, /^\/teacher\/settings/];
+const LIVE = [/^\/account$/, /^\/settings/, /^\/admin(?!\/paper)/, /^\/teacher\/admin/, /^\/teacher$/, /^\/teacher\/settings/];
 const userSig = (u) => (u ? `${u.uid}|${u.role}|${u.status}` : '');
 // 서버의 학급·세션·기록 값이 바뀌면 다시 그릴 목록 화면(4-2). 글을 쓰거나 고르는 화면(단계·채점 하나·면담 하나)은 다시 그리지 않는다.
-const LIVE_DATA = [/^\/$/, /^\/records$/, /^\/research$/, /^\/account$/, /^\/settings/, /^\/admin/, /^\/teacher$/, /^\/teacher\/settings/,
+const LIVE_DATA = [/^\/$/, /^\/records$/, /^\/research$/, /^\/account$/, /^\/settings/, /^\/admin(?!\/paper)/, /^\/teacher$/, /^\/teacher\/settings/,
   /^\/teacher\/grading$/, /^\/teacher\/chats$/, /^\/teacher\/analysis$/, /^\/teacher\/interviews$/];
 // 내 탐구 기록이 서버에서 오기 전에는 탐구 화면을 그리지 않는다(빈 기록으로 서버 기록을 덮지 않게)
 const LOADING = { section: 'student', tab: 'research', title: 'AI와 탐구하기', render: (root) => {

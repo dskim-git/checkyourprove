@@ -11,6 +11,12 @@ async function ready() {
 }
 export const fieldValue = () => sdk.FieldValue;
 
+/** Storage 버킷(서버 함수만 읽는 파일: 수기 연구 이미지) */
+export async function bucket() {
+  const { getStorage } = await import('firebase-admin/storage');
+  return getStorage(adminApp()).bucket(process.env.VITE_FIREBASE_STORAGE_BUCKET);
+}
+
 /** 녹음 파일 지우기(4-4): recordings/{회차}/ 또는 recordings/{회차}/{uid}/ 아래 모두. 버킷이 없거나 실패해도 다른 일은 계속한다 */
 export async function deleteRecordingFiles(prefix) {
   try {

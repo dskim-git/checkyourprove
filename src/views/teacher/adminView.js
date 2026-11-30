@@ -889,6 +889,13 @@ export function renderAdminBoard(root) {
         ${tile('#/admin/tools', '연구 도구', `설문 ${listSurveys().length}개`, `AI 보조 채점자 ${getGrading().aiAsRater ? '켬' : '끔'}`)}
       </ul>
     </section>
+    <section class="panel" aria-labelledby="ab-paper">
+      <h2 id="ab-paper" class="section-title">수기 연구 (관리자만)</h2>
+      <ul class="task-grid">
+        ${tile('#/admin/paper', '종이 활동지', '확인·채점', '손글씨와 판독한 답을 나란히 보고 채점합니다')}
+        ${tile('#/admin/paper/analysis', '설문과 활동지', '연구 분석', '결과를 그래프와 표로 봅니다')}
+      </ul>
+    </section>
     <section class="panel" aria-labelledby="ab-log">
       <div class="section-head"><h2 id="ab-log" class="section-title">최근 관리 기록</h2><a class="an-link" href="#/admin/audit">전체 보기</a></div>
       ${auditLog().length ? `<ul class="answer-list">${auditLog().slice(0, 5).map((x) => `<li><strong>${escapeHtml(x.action)}</strong><span class="meta">${escapeHtml(formatDateTime(x.at))}, ${escapeHtml(x.by || '–')}${x.detail ? `, ${escapeHtml(x.detail)}` : ''}</span></li>`).join('')}</ul>` : '<p class="empty-text">아직 기록이 없습니다.</p>'}

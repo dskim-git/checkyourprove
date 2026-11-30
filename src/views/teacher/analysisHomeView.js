@@ -19,6 +19,7 @@ import { acceptanceStats, checklistStats, isNoneAnswer, OPEN_QUESTIONS, openAnsw
 import { aiLogCsv, aiLogRows, chatCsv, chatRows, proofTextCsv, proofTextRows, raterScoreCsv, raterScoreRows } from '../../services/researchExport.js';
 import { fetchAiLogs, hasServerAiLogs } from '../../state/aiLogStore.js';
 import { isFirebase } from '../../state/appMode.js';
+import { currentUser, isAdmin } from '../../state/accountStore.js';
 
 const fmt = (v, digits = 1) => (v == null ? '–' : Number(v).toFixed(digits).replace(/\.0$/, ''));
 const signed = (v) => (v == null ? '–' : `${v > 0 ? '+' : ''}${fmt(v)}`);
@@ -87,6 +88,7 @@ export function renderAnalysisHome(root) {
         <h1>연구 분석</h1>
         <p class="lead">채점과 활동 기록으로 학생별 변화를 봅니다. 향상은 최종 증명(4단계) − 나의 증명(1단계), 격차는 AI 증명(2단계) − 나의 증명 점수입니다.</p>
       </header>
+      ${isFirebase && isAdmin(currentUser()) ? '<p><a class="button button--secondary" href="#/admin/paper/analysis">수기 연구 분석 보기 (관리자만)</a></p>' : ''}
       ${isFirebase ? '' : notice('warn', '프로토타입 상태입니다', '이 브라우저의 기록과 예시 학생 기록으로 계산합니다. 1단계를 제출한 학생만 보입니다.')}
       <section class="panel" aria-labelledby="an-settings">
         <h2 id="an-settings" class="section-title">보기 설정</h2>
