@@ -1,17 +1,19 @@
-// 내 기록 보기: 증명법별 인증 현황, 최근 활동, AI와 탐구하기 기록
+// 내 기록 보기: 내 학습(6-3: 다음에 할 활동, 최근 7일 활동, 다시 해 볼 활동), 증명법별 인증 현황, 최근 활동, AI와 탐구하기 기록
 
 import { isFirebase } from '../state/appMode.js';
 import { getMethod } from '../data/methods.js';
-import { isProblemOpen, openMethods } from '../state/methodAvailability.js';
+import { openMethods } from '../state/methodAvailability.js';
 import { LEVELS, getLevel } from '../data/levels.js';
 import { getProblem } from '../data/problems/index.js';
 import { RESEARCH_STAGES } from '../data/research.js';
 import { getClassroom } from '../state/classroomStore.js';
-import { listAttempts, clearAllAttempts } from '../state/attemptStore.js';
+import { clearAllAttempts } from '../state/attemptStore.js';
 import { findStage, resetResearch, stageStatus } from '../state/researchStore.js';
 import { formatActive } from './research/stageView.js';
 import { levelStates } from '../state/practiceProgress.js';
-import { passedCount, streak } from '../state/motivation.js';
+import { openAttempts, passedCount, streak } from '../state/motivation.js';
+import { nextActivity, retryActivities, WEEK_DAYS, weekActivity } from '../state/myLearning.js';
+import { bindChartTips, columns } from '../ui/charts.js';
 import { escapeHtml, formatDateTime } from '../ui/dom.js';
 import { icons } from '../ui/icons.js';
 import { breadcrumb } from '../ui/components.js';
@@ -27,8 +29,87 @@ function attemptStatus(attempt) {
   return { state: 'progress', label: attempt.passedAt ? '다시 푸는 중 (통과 기록 있음)' : '진행 중' };
 }
 
-/** 열려 있는 증명법의 활동만(꺼 둔 수학적 귀납법의 기록은 남아 있지만 보이지 않음) */
-const openAttempts = () => listAttempts().filter((a) => isProblemOpen(a.problemId));
+const NEXT_REASON = {
+  continue: () => '하던 활동이 있어요. 이어서 해 보세요.',
+  near: (n) => `명제 ${n.remaining}개만 더 통과하면 이 단계가 인증돼요.`,
+  easy: () => '이 증명법에서 아직 인증하지 않은 가장 쉬운 단계예요.',
+  start: () => '처음이라면 여기서 시작해 보세요.',
+};
+
+function nextCard(next) {
+  if (next.kind === 'waiting') return '<p class="empty-text">통과한 활동을 서버가 확인하는 중이에요. 확인되면 인증에 들어가요.</p>';
+  if (next.kind === 'done') return '<p class="empty-text">지금 할 수 있는 단계를 모두 인증했어요. 풀어 본 명제를 다시 풀며 복습해 보세요.</p>';
+  return `<a class="continue-card" data-next="${next.kind}" href="${practiceHref(next.method.id, next.level.id, next.problem.id)}">
+    <span class="continue-card__play">${icons.play}</span>
+    <span class="continue-card__body">
+      <span class="continue-card__label">${escapeHtml(NEXT_REASON[next.kind](next))}</span>
+      <span class="continue-card__title">${escapeHtml(next.problem.title)}</span>
+      <span class="continue-card__meta">${escapeHtml(next.method.label)}, ${next.index + 1}단계 ${escapeHtml(next.level.title)}</span>
+    </span>
+  </a>`;
+}
+
+function weekChart() {
+  const days = weekActivity();
+  const sum = (key) => days.reduce((t, d) => t + d[key], 0);
+  const done = sum('done');
+  if (!done) return `<p class="empty-text">최근 ${WEEK_DAYS}일 동안 끝낸 활동이 없어요.</p>`;
+  return `<p class="meta">끝낸 활동 ${done}개, 그중 통과 ${sum('passed')}개예요. 끝내지 않은 활동은 세지 않고, 같은 활동을 다시 끝내면 또 세요.</p>
+    ${columns({
+      title: '날짜마다 끝낸 활동',
+      subTitle: '통과',
+      bins: days.map((d) => {
+        const full = d.date.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' });
+        return {
+          label: d.today ? '오늘' : d.date.toLocaleDateString('ko-KR', { weekday: 'short' }),
+          full,
+          count: d.done,
+          sub: d.done ? `통과 ${d.passed}` : '',
+          tip: `${full}: 끝낸 활동 ${d.done}개, 통과 ${d.passed}개`,
+        };
+      }),
+    })}`;
+}
+
+/** 내 학습(6-3): 맨 위 칸 */
+function learningSection() {
+  const next = nextActivity();
+  const retry = retryActivities(next);
+  return `<section class="panel my-learning" aria-labelledby="learning-heading" data-my-learning>
+    <h2 id="learning-heading" class="section-title">내 학습</h2>
+    <div class="my-learning__part">
+      <h3 class="an-sub">다음에 할 활동</h3>
+      ${nextCard(next)}
+    </div>
+    <div class="my-learning__part" data-week>
+      <h3 class="an-sub">최근 ${WEEK_DAYS}일 활동</h3>
+      ${weekChart()}
+    </div>
+    ${retry.length ? `<div class="my-learning__part" data-retry>
+      <h3 id="retry-heading" class="an-sub">다시 해 볼 활동</h3>
+      <p class="meta">끝냈지만 아직 통과하지 못한 활동이에요.</p>
+      <ul class="record-list" aria-labelledby="retry-heading">${retry.map(recordItem).join('')}</ul>
+    </div>` : ''}
+  </section>`;
+}
+
+/** 활동 기록 한 줄(증명 연습 기록과 다시 해 볼 활동이 함께 쓴다) */
+function recordItem(attempt) {
+  const problem = getProblem(attempt.problemId);
+  const level = getLevel(attempt.levelId);
+  if (!problem || !level) return '';
+  return `<li>
+        <a class="record" href="${practiceHref(attempt.method, attempt.levelId, attempt.problemId)}">
+          <span class="record__main">
+            <span class="record__title">${escapeHtml(problem.title)}</span>
+            <span class="record__meta">${escapeHtml(getMethod(attempt.method).shortLabel)}, ${LEVELS.indexOf(level) + 1}단계 ${escapeHtml(level.title)}</span>
+            <time class="record__time" datetime="${escapeHtml(attempt.updatedAt)}">${escapeHtml(formatDateTime(attempt.updatedAt))}</time>
+          </span>
+          ${statusBadge(attemptStatus(attempt))}
+          <span class="visually-hidden">보기</span>
+        </a>
+      </li>`;
+}
 
 function summary() {
   const { days } = streak();
@@ -61,22 +142,7 @@ export function renderRecords(root) {
     }).join('');
 
     const attempts = openAttempts().sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-    const rows = attempts.map((attempt) => {
-      const problem = getProblem(attempt.problemId);
-      const level = getLevel(attempt.levelId);
-      if (!problem || !level) return '';
-      return `<li>
-        <a class="record" href="${practiceHref(attempt.method, attempt.levelId, attempt.problemId)}">
-          <span class="record__main">
-            <span class="record__title">${escapeHtml(problem.title)}</span>
-            <span class="record__meta">${escapeHtml(getMethod(attempt.method).shortLabel)}, ${LEVELS.indexOf(level) + 1}단계 ${escapeHtml(level.title)}</span>
-            <time class="record__time" datetime="${escapeHtml(attempt.updatedAt)}">${escapeHtml(formatDateTime(attempt.updatedAt))}</time>
-          </span>
-          ${statusBadge(attemptStatus(attempt))}
-          <span class="visually-hidden">보기</span>
-        </a>
-      </li>`;
-    }).join('');
+    const rows = attempts.map(recordItem).join('');
 
     const classroom = getClassroom();
     const researchRows = RESEARCH_STAGES.map((stage) => {
@@ -107,6 +173,7 @@ export function renderRecords(root) {
         <h1>내 기록</h1>
         <p class="lead">증명법별 인증 현황과 지금까지 한 활동을 확인합니다.</p>
       </header>
+      ${learningSection()}
       ${summary()}
 
       <section class="panel" aria-labelledby="cert-heading">
@@ -143,6 +210,10 @@ export function renderRecords(root) {
   };
 
   draw();
+  const disposeTips = bindChartTips(root);
   root.addEventListener('click', onClick);
-  return () => root.removeEventListener('click', onClick);
+  return () => {
+    disposeTips();
+    root.removeEventListener('click', onClick);
+  };
 }

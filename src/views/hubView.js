@@ -6,12 +6,11 @@ import { openMethods } from '../state/methodAvailability.js';
 import { LEVELS, getLevel } from '../data/levels.js';
 import { getProblem } from '../data/problems/index.js';
 import { getClassroom } from '../state/classroomStore.js';
-import { listAttempts } from '../state/attemptStore.js';
 import { certifiedLevelCount } from '../state/practiceProgress.js';
 import { methodBadge } from '../ui/badges.js';
 import { tierOf } from '../data/badges.js';
 
-import { continueAttempt, passedCount, streak } from '../state/motivation.js';
+import { continueAttempt, openAttempts, passedCount, streak } from '../state/motivation.js';
 import { escapeHtml } from '../ui/dom.js';
 import { researchSummary } from './research/researchHomeView.js';
 import { icons } from '../ui/icons.js';
@@ -64,7 +63,7 @@ function continueCard() {
 export function renderHub(root) {
   const me = currentUser();
   const classroom = getClassroom();
-  const attempts = listAttempts().length;
+  const attempts = openAttempts().length;
   const researchTile = classroom.researchOpen
     ? `<a class="tile tile--research" href="#/research">
         <span class="tile__icon tile__glyph" aria-hidden="true">?</span>

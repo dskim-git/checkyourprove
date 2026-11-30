@@ -153,9 +153,10 @@ export function bindChartTips(root) {
 }
 
 /**
- * 세로 막대 분포 (한 계열): bins [{ label, count, tip? }]. 막대 위에 개수를 쓴다(0은 쓰지 않음).
+ * 세로 막대 분포 (한 계열): bins [{ label, count, tip?, sub?, full? }]. 막대 위에 개수를 쓴다(0은 쓰지 않음).
+ * sub: 이름 아래 보조 글자(subTitle을 주면 표에도 그 이름의 열로 나옴), full: 표에 쓸 긴 이름
  */
-export function columns({ title, bins, unit = '개', note = '', axisLabel = '' }) {
+export function columns({ title, bins, unit = '개', note = '', axisLabel = '', subTitle = '' }) {
   const top = Math.max(1, ...bins.map((b) => b.count));
   return `<figure class="chart">
     <figcaption class="chart__head"><span class="chart__title">${escapeHtml(title)}</span></figcaption>
@@ -166,14 +167,14 @@ export function columns({ title, bins, unit = '개', note = '', axisLabel = '' }
         return `<div class="columns__col">
           <span class="columns__value num">${b.count ? b.count : ''}</span>
           <span class="columns__bar" style="height:${(b.count / top) * 100}%"${b.count ? ` tabindex="0" role="img" aria-label="${escapeHtml(tip)}" data-tip="${escapeHtml(tip)}"` : ' aria-hidden="true"'}></span>
-          <span class="columns__label">${escapeHtml(b.label)}</span>
+          <span class="columns__label">${escapeHtml(b.label)}${subTitle ? `<span class="columns__sub">${b.sub ? escapeHtml(b.sub) : '&nbsp;'}</span>` : ''}</span>
         </div>`;
       }).join('')}
     </div>
     ${axisLabel ? `<p class="columns__axis">${escapeHtml(axisLabel)}</p>` : ''}
     <details class="chart-table"><summary>표로 보기</summary><div class="table-wrap"><table class="data-table data-table--compact">
-      <thead><tr><th scope="col"></th><th scope="col">${escapeHtml(unit === '개' ? '수' : unit)}</th></tr></thead>
-      <tbody>${bins.map((b) => `<tr><th scope="row">${escapeHtml(b.label)}</th><td class="num">${b.count}</td></tr>`).join('')}</tbody>
+      <thead><tr><th scope="col"></th><th scope="col">${escapeHtml(unit === '개' ? '수' : unit)}</th>${subTitle ? `<th scope="col">${escapeHtml(subTitle)}</th>` : ''}</tr></thead>
+      <tbody>${bins.map((b) => `<tr><th scope="row">${escapeHtml(b.full ?? b.label)}</th><td class="num">${b.count}</td>${subTitle ? `<td>${escapeHtml(b.sub || '–')}</td>` : ''}</tr>`).join('')}</tbody>
     </table></div></details>
   </figure>`;
 }
