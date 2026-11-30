@@ -9,8 +9,22 @@ import { settingsTabs } from '../../ui/settingsTabs.js';
 
 const TABS = [
   { id: 'home', label: '확인·채점', href: '#/admin/paper' },
+  { id: 'blind', label: '블라인드 채점', href: '#/admin/paper/blind' },
+  { id: 'chats', label: 'AI 대화', href: '#/admin/paper/chats' },
   { id: 'analysis', label: '연구 분석', href: '#/admin/paper/analysis' },
+  { id: 'design', label: '설계 근거', href: '#/admin/paper/design' },
 ];
+
+export const SAVE_TEXT = { idle: '', saving: '저장하는 중…', saved: '저장했어요', error: '저장하지 못했어요. 이 화면을 닫지 말고 인터넷 연결을 확인해 주세요.' };
+
+export function downloadCsv(text, name) {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 export const paperChrome = (tab, lead) => `${breadcrumb([{ label: '관리자 보드', href: '#/admin' }, { label: '수기 연구' }])}
   <header class="page-intro"><h1>수기 연구</h1><p class="lead">${escapeHtml(lead)}</p></header>

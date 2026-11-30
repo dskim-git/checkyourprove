@@ -62,3 +62,9 @@
   .dotplot--wide .dotplot__row { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .dotplot--wide .dotplot__row--axis > :first-child { display: none; }
 }
+
+/* 블라인드 채점, AI 대화, 설계 근거 */
+.paper-proof { margin: 0; padding: var(--space-sm); border-radius: var(--radius-input); background: var(--color-paper-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.paper-tabs { display: flex; flex-wrap: wrap; gap: var(--space-2xs); }
+.paper-break { padding-block: var(--space-2xs); border-top: var(--rule-hair) solid var(--color-rule); }
+.paper-design { display: grid; gap: var(--space-md); margin: 0; padding: 0; list-style: none; }

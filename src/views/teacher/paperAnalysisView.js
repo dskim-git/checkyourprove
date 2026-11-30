@@ -2,10 +2,10 @@
 // 사전·사후 설문(미리 계산한 통계), 증명 점수(선생님이 채점을 끝낸 것만), 학생이 쓴 답(확신·증명법·체크·반영 비율·서술)을 그래프와 표로 본다.
 // 설문은 학생별 응답을 올리지 않았으므로 미리 나눈 묶음(전체, 일부 학생 제외, 반별)만 고를 수 있다.
 
-import { paperFields, PAPER_METHODS, PAPER_STAGES } from '../../data/paperStudy.js';
+import { paperFields, PAPER_METHODS, PAPER_RATERS, PAPER_STAGES } from '../../data/paperStudy.js';
 import { RUBRIC_TOTAL } from '../../data/rubric.js';
-import { aiAgreement, answerSummary, readingSummary, scoreSummary } from '../../services/paperAnalysis.js';
-import { isConfirmed, isGraded, paperItems, paperStats, paperValue } from '../../state/paperStore.js';
+import { aiAgreement, answerSummary, checklistMatch, raterPairs, ratioImprove, readingSummary, scoreSummary } from '../../services/paperAnalysis.js';
+import { isConfirmed, paperItems, paperStats, paperValue, scoresFrom } from '../../state/paperStore.js';
 import { barList, bindChartTips, columns, dotPlot, intervalPlot, scatter, statTiles } from '../../ui/charts.js';
 import { notice } from '../../ui/components.js';
 import { escapeHtml } from '../../ui/dom.js';
@@ -23,6 +23,7 @@ const SURVEY_SERIES = [
   { key: 'pre', label: '사전', short: '사전', cls: 'mine' },
   { key: 'post', label: '사후', short: '사후', cls: 'final' },
 ];
+const SOURCES = [...PAPER_RATERS, { id: 'avg', label: '채점자 1과 2의 평균' }];
 const OPEN = PAPER_STAGES.flatMap((s) => paperFields(s.n).filter((f) => f.open).map((f) => ({ id: `${s.n}-${f.key}`, stage: s.n, key: f.key, label: `${s.short} ${f.label}` })));
 const table = (head, rows, label) => `<div class="table-wrap" role="region" aria-label="${escapeHtml(label)}" tabindex="0"><table class="data-table data-table--compact">
   <thead><tr>${head.map((h) => `<th scope="col">${escapeHtml(h)}</th>`).join('')}</tr></thead>
@@ -66,11 +67,11 @@ function surveySection(survey, setId) {
 }
 
 /** 증명 점수: 세 차시를 모두 채점한 것만 비교 */
-function scoreSection(items) {
-  const s = scoreSummary(items);
-  const graded = items.filter((i) => isGraded(i.id)).length;
+function scoreSection(items, source) {
+  const s = scoreSummary(items, source);
+  const graded = items.filter((i) => scoresFrom(i.id, source)).length;
   const intro = `<h2 id="pa-score" class="section-title">증명 점수 (${RUBRIC_TOTAL}점 만점)</h2>
-    <p class="meta">선생님이 채점을 끝낸 점수만 씁니다(AI 제안 점수는 쓰지 않음). 지금까지 증명 ${items.length}개 중 ${graded}개를 채점했습니다. 차시를 비교할 때는 세 차시를 모두 채점한 것만 씁니다.</p>`;
+    <p class="meta">점수 출처는 ${escapeHtml(SOURCES.find((x) => x.id === source).label)}입니다. 채점을 끝낸 점수만 씁니다(AI 제안 점수는 쓰지 않음). 지금까지 증명 ${items.length}개 중 ${graded}개를 채점했습니다. 차시를 비교할 때는 세 차시를 모두 채점한 것만 씁니다.</p>`;
   if (!s.triples) return `<section class="panel" aria-labelledby="pa-score">${intro}${notice('eye', '아직 비교할 점수가 없습니다', '한 학생의 같은 명제를 1~3차시 모두 채점하면 여기에 그래프가 나옵니다.')}</section>`;
   const bound = Math.max(2, Math.ceil(Math.max(...s.points.flatMap((p) => [Math.abs(p.x), Math.abs(p.y)])) / 2) * 2);
   return `<section class="panel" aria-labelledby="pa-score">${intro}
@@ -138,6 +139,55 @@ function openSection(items, openId, prop) {
   </section>`;
 }
 
+/** 반영 비율과 향상 */
+function ratioSection(items, source, ok, onlyConfirmed) {
+  const r = ratioImprove(items, source, ok);
+  const intro = `<h2 id="pa-ratio" class="section-title">반영 비율과 향상</h2>
+    <p class="meta">1차시와 3차시를 모두 채점했고 반영 비율을 알 수 있는 것만 씁니다. 향상은 3차시 점수에서 1차시 점수를 뺀 값입니다.${onlyConfirmed ? '' : ' 확인하지 않은 반영 비율도 들어 있습니다.'}</p>`;
+  if (!r.points.length) return `<section class="panel" aria-labelledby="pa-ratio">${intro}<p class="empty-text">아직 비교할 수 있는 자료가 없습니다.</p></section>`;
+  const bound = Math.max(2, Math.ceil(Math.max(...r.points.map((p) => Math.abs(p.improve))) / 2) * 2);
+  return `<section class="panel" aria-labelledby="pa-ratio">${intro}
+    ${r.students < 20 ? notice('warn', `학생 ${r.students}명의 결과입니다`, '학생이 적어 전체 학생의 경향으로 볼 수 없습니다.') : ''}
+    ${statTiles([
+      { label: '비교한 학생', value: `${r.students}명`, sub: `학생별 명제로 세면 ${r.points.length}개` },
+      { label: '순위 상관 (스피어만 ρ)', value: r.students < 10 ? '–' : fmt(r.rho, 2), sub: r.students < 10 ? '학생이 10명 이상일 때 계산합니다' : '나의 반영 비율과 향상, 학생별 평균으로 계산' },
+    ])}
+    ${scatter({ title: '나의 반영 비율과 향상', note: '점 하나가 학생 한 명의 명제 하나입니다. 오른쪽으로 갈수록 나의 답변을 많이 반영했다고 표시했고, 위로 갈수록 점수가 많이 올랐습니다.', points: r.points.map((p) => ({ x: p.mine, y: p.improve, label: `${p.code} 명제 ${p.prop}` })), x: [0, 10], y: [-bound, bound], xLabel: '나의 답변 (칸, 한 칸 10%)', yLabel: '향상 (최종 − 나)' })}
+    ${table(['나의 답변 비율', '답 수', '학생 수', '1차시 평균', '3차시 평균', '평균 향상'], r.groups.map((g) => [g.label, `${g.n}개`, `${g.students}명`, fmt(g.before), fmt(g.after), signed(g.improve)]), '반영 비율 구간별 점수')}
+    <p class="meta">표의 평균은 답(학생별 명제)마다 똑같이 세었고, 한 학생의 명제가 서로 다른 구간에 들어갈 수 있습니다. 1차시 점수가 높은 학생은 오를 수 있는 점수가 적으므로 1차시 평균도 함께 보세요. 반영 비율은 학생이 스스로 표시한 값이고, 상관이 있어도 원인이라고 할 수 없습니다.</p>
+  </section>`;
+}
+
+/** 학생이 체크한 보완할 점과 채점 결과 */
+function checkSection(items, source, ok, onlyConfirmed) {
+  const c = checklistMatch(items, source, ok);
+  const intro = `<h2 id="pa-check" class="section-title">학생이 찾은 보완할 점과 채점 결과</h2>
+    <p class="meta">3차시에 학생이 "내 증명에서 보완할 점"으로 체크한 것과, 1차시 증명이 짝이 되는 채점 기준에서 감점되었는지 비교합니다. 아무것도 체크하지 않은 답과 1차시 증명이 비어 있는 것은 뺐습니다.${onlyConfirmed ? '' : ' 확인하지 않은 체크도 들어 있습니다.'}</p>`;
+  if (!c.n) return `<section class="panel" aria-labelledby="pa-check">${intro}<p class="empty-text">아직 비교할 수 있는 자료가 없습니다.</p></section>`;
+  return `<section class="panel" aria-labelledby="pa-check">${intro}
+    ${c.students < 20 ? notice('warn', `학생 ${c.students}명의 결과입니다`, '학생이 적어 전체 학생의 경향으로 볼 수 없습니다.') : ''}
+    ${statTiles([
+      { label: '비교한 답', value: `${c.n}개`, sub: `학생 ${c.students}명` },
+      { label: '"보완할 점을 찾지 못했다"에 체크함', value: `${c.none.n}개`, sub: c.none.n ? `이 가운데 ${c.none.lacked}개는 아래 다섯 기준 중 하나 이상에서 감점됨` : '' },
+    ])}
+    ${table(['보완할 점 (채점 기준)', '체크함, 감점됨', '체크 안 함, 감점됨', '체크함, 만점', '체크 안 함, 만점'], c.rows.map((r) => [`${r.label} (${r.criterion})`, `${r.both}개`, `${r.missed}개`, `${r.extra}개`, `${r.neither}개`]), '체크한 보완할 점과 채점 결과')}
+    <p class="meta">"체크 안 함, 감점됨"은 채점에서는 부족했지만 학생이 체크하지 않은 것입니다. 체크리스트 문구와 채점 기준이 완전히 같지는 않아서, 서로 다르다고 해서 학생의 판단이 틀렸다고 할 수는 없습니다. 한 학생의 명제 3개를 각각 세었습니다.</p>
+  </section>`;
+}
+
+/** 채점자끼리 얼마나 같은지 */
+function raterSection(items) {
+  const r = raterPairs(items);
+  return `<section class="panel" aria-labelledby="pa-raters">
+    <h2 id="pa-raters" class="section-title">채점자 간 일치도</h2>
+    <p class="meta">두 채점자가 모두 채점을 끝낸 증명만 비교합니다. 채점한 수는 ${r.counts.map((x) => `${escapeHtml(x.label)} ${x.n}개`).join(', ')}입니다.</p>
+    ${r.pairs.length ? r.pairs.map((p) => `<h3 class="grade-sub__title">${escapeHtml(p.a.label)}와 ${escapeHtml(p.b.label)} (${p.n}개)</h3>
+      ${table(['채점 기준', '점수가 같은 비율', '가중 카파'], p.criteria.map((c) => [c.title, c.exact == null ? '–' : `${Math.round(c.exact * 100)}%`, c.kappa == null ? '계산할 수 없음' : c.kappa.toFixed(2)]), `${p.a.label}와 ${p.b.label}의 일치도`)}
+      <p class="meta">합계가 같은 비율은 ${Math.round(p.exactTotal * 100)}%이고, 합계 차이의 평균(절댓값)은 ${fmt(p.meanDiff)}점입니다.</p>`).join('') : '<p class="empty-text">두 채점자가 모두 채점한 증명이 아직 없습니다.</p>'}
+    <p class="meta">같은 사람이 두 자리에서 채점했다면 채점자 간 일치도가 아니라 같은 사람의 채점이 얼마나 일관적인지를 뜻합니다(채점자 내 일치도). 채점자 1은 차시와 연구 번호를 보고 채점했으며 AI 채점을 봤을 수도 있습니다. 점수가 거의 모두 같으면 카파가 낮게 나오거나 계산되지 않을 수 있습니다.</p>
+  </section>`;
+}
+
 function qualitySection(items) {
   const r = readingSummary(items);
   const ai = aiAgreement(items);
@@ -155,10 +205,11 @@ function qualitySection(items) {
 
 export function renderPaperAnalysis(root) {
   return withPaper(root, '수기 연구', () => {
-    const view = { klass: 'all', confirmed: false, surveySet: 'all', methodProp: 1, openQ: OPEN[0].id, openProp: 1 };
+    const view = { klass: 'all', confirmed: false, source: 'r1', surveySet: 'all', methodProp: 1, openQ: OPEN[0].id, openProp: 1 };
     const draw = (focusName = null) => {
       const items = paperItems().filter((i) => view.klass === 'all' || String(Number(i.class)) === view.klass);
       const answers = view.confirmed ? items.filter((i) => isConfirmed(i.id)) : items;
+      const usable = (id) => !view.confirmed || isConfirmed(id);
       const confirmed = items.filter((i) => isConfirmed(i.id)).length;
       const open = [...root.querySelectorAll('details[open]')].map((d) => d.querySelector('summary')?.textContent);
       root.innerHTML = `<div class="page page--teacher page--analysis page--paper">
@@ -168,9 +219,14 @@ export function renderPaperAnalysis(root) {
           <h2 id="pa-filter" class="section-title">활동지 분석 조건</h2>
           <div class="paper-filter"><div class="field"><label class="field__label" for="pa-class">반</label>
             <select class="field__select" id="pa-class" name="klass">${[['all', '전체'], ['9', '9반'], ['10', '10반']].map(([v, t]) => `<option value="${v}"${v === view.klass ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
+            <div class="field"><label class="field__label" for="pa-source">점수 출처</label>
+            <select class="field__select" id="pa-source" name="source">${SOURCES.map((s) => `<option value="${s.id}"${s.id === view.source ? ' selected' : ''}>${escapeHtml(s.label)}</option>`).join('')}</select></div>
             <label class="check"><input type="checkbox" name="confirmed"${view.confirmed ? ' checked' : ''}><span>확인한 답만 쓰기 <span class="meta">답 ${items.length}개 중 ${confirmed}개를 확인했습니다. 점수에는 적용되지 않습니다(채점을 끝낸 것만 씀).</span></span></label></div>
         </section>
-        ${scoreSection(items)}
+        ${scoreSection(items, view.source)}
+        ${ratioSection(items, view.source, usable, view.confirmed)}
+        ${checkSection(items, view.source, usable, view.confirmed)}
+        ${raterSection(items)}
         ${answersSection(answers, view.confirmed, view.methodProp)}
         ${openSection(answers, view.openQ, view.openProp)}
         ${qualitySection(items)}

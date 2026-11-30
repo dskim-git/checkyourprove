@@ -21,3 +21,6 @@ export { renderTeacherSettings } from './teacherSettingsView.js';
 export { renderPaperHome } from './paperHomeView.js';
 export { renderPaperReview } from './paperReviewView.js';
 export { renderPaperAnalysis } from './paperAnalysisView.js';
+export { renderPaperBlind } from './paperBlindView.js';
+export { renderPaperChats, renderPaperChat } from './paperChatView.js';
+export { renderPaperDesign } from './paperDesignView.js';

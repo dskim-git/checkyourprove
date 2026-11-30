@@ -25,6 +25,7 @@
 //   #/teacher/settings(/:tab)            교사 설정: 학급·세션, 탐구 진행, 증명 연습(학급별), 채점·분석 보기
 //   #/admin(/:tab)                       관리자 설정: 사용자·가입, 연결표·요청, 연구 윤리, 연구 도구, AI, 연습 기본값, 공지·안내, 관리 기록
 //   #/admin/paper(/analysis|/:id)        수기 연구(관리자만): 종이 활동지 확인·채점 목록 / 연구 분석 / 활동지 하나(id = P01-w1-1)
+//   #/admin/paper/blind, /chats(/P01), /design   블라인드 채점 / AI 대화(MIZOU) / 설계 근거
 //                                        (예전 주소 #/teacher/admin(/links|/ethics)도 열림)
 //   #/practice/guide                     증명법 한눈에 보기(직접·간접 증명법 설명)
 //   #/demo-data                          시연 데이터: 이 브라우저의 기록을 파일로 내보내기·불러오기(시연 모드는 demo.html)
@@ -140,6 +141,10 @@ const ROUTES = [
   { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '관리자 설정', pattern: /^\/teacher\/admin(?:\/(links|ethics))?$/, render: (root, [tab]) => staffViews.renderAdmin(root, [tab ?? 'users']) },
   { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구', pattern: /^\/admin\/paper$/, render: staff('renderPaperHome') },
   { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 분석', pattern: /^\/admin\/paper\/analysis$/, render: staff('renderPaperAnalysis') },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 블라인드 채점', pattern: /^\/admin\/paper\/blind$/, render: staff('renderPaperBlind') },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 AI 대화', pattern: /^\/admin\/paper\/chats$/, render: staff('renderPaperChats') },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 AI 대화', pattern: /^\/admin\/paper\/chats\/(P\d{2})$/, render: staff('renderPaperChat') },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 설계 근거', pattern: /^\/admin\/paper\/design$/, render: staff('renderPaperDesign') },
   { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구', pattern: /^\/admin\/paper\/(P\d{2}-w[1-3]-[1-3])$/, render: staff('renderPaperReview') },
 ];
 

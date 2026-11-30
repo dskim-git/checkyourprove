@@ -15,9 +15,8 @@ import { breadcrumb, notice, renderNotFound } from '../../ui/components.js';
 import { escapeHtml } from '../../ui/dom.js';
 import { statementHtml } from '../../ui/mathText.js';
 import { radioLines } from './gradingParts.js';
-import { paperQueue, reviewHref, withPaper } from './paperParts.js';
+import { paperQueue, reviewHref, SAVE_TEXT, withPaper } from './paperParts.js';
 
-const SAVE_TEXT = { idle: '', saving: '저장하는 중…', saved: '저장했어요', error: '저장하지 못했어요. 이 화면을 닫지 말고 인터넷 연결을 확인해 주세요.' };
 const labelOf = (options, id) => options.find((o) => o.id === id)?.label ?? id;
 let zoom = 100; // 다음 활동지에서도 같은 크기로 본다
 

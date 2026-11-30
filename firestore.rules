@@ -186,6 +186,23 @@ service cloud.firestore {
       allow read, create, update: if isAdmin();
       allow delete: if false;
     }
+    // MIZOU 대화는 이름을 지워 올리는 도구만 쓴다. 블라인드 채점, 대화 확인, 설계 근거는 관리자가 쓴다.
+    match /paperChats/{code} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+    match /paperRatings/{id} {
+      allow read, create, update: if isAdmin();
+      allow delete: if false;
+    }
+    match /paperChatReviews/{code} {
+      allow read, create, update: if isAdmin();
+      allow delete: if false;
+    }
+    match /paperDesign/{id} {
+      allow read, create, update: if isAdmin();
+      allow delete: if false;
+    }
 
     match /{document=**} {
       allow read, write: if false;

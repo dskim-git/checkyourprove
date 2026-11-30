@@ -2,11 +2,11 @@
 // 학생(연구 번호) × 차시 × 명제 표에서 어디까지 했는지 보고, 조건을 골라 이어서 확인·채점한다. CSV 내려받기.
 
 import { PAPER_STAGES } from '../../data/paperStudy.js';
-import { paperCsv } from '../../services/paperAnalysis.js';
+import { paperCsv, ratingsCsv } from '../../services/paperAnalysis.js';
 import { isConfirmed, isGraded, onPaperChange, openUncertain, paperItems } from '../../state/paperStore.js';
 import { statTiles } from '../../ui/charts.js';
 import { escapeHtml } from '../../ui/dom.js';
-import { FILTERS, getFilter, inFilter, paperChrome, paperQueue, reviewHref, setFilter, withPaper } from './paperParts.js';
+import { downloadCsv, FILTERS, getFilter, inFilter, paperChrome, paperQueue, reviewHref, setFilter, withPaper } from './paperParts.js';
 
 const STATES = {
   done: { mark: '●', text: '모두 끝남' },
@@ -62,7 +62,8 @@ export function renderPaperHome(root) {
         </section>
         <section class="panel" aria-labelledby="pp-table">
           <div class="section-head"><h2 id="pp-table" class="section-title">학생별 진행</h2>
-            <button type="button" class="button button--secondary button--small" data-action="csv">CSV 내려받기</button></div>
+            <div class="actions actions--start"><button type="button" class="button button--secondary button--small" data-action="csv">활동지 CSV</button>
+              <button type="button" class="button button--secondary button--small" data-action="csv-ratings">채점자별 점수 CSV</button></div></div>
           <ul class="paper-legend" aria-label="표시 설명">${Object.entries(STATES).map(([k, s]) => `<li><span class="paper-legend__mark" data-state="${k}" aria-hidden="true">${s.mark}</span>${s.text}</li>`).join('')}<li><span class="paper-cell__check" aria-hidden="true">!</span>애매한 판독</li><li>– 제출하지 않음</li></ul>
           <div class="table-wrap" role="region" aria-labelledby="pp-table" tabindex="0"><table class="data-table data-table--compact paper-table">
             <thead><tr><th scope="col" rowspan="2">연구 번호</th><th scope="col" rowspan="2">반</th>${PAPER_STAGES.map((s) => `<th scope="colgroup" colspan="3">${s.label}</th>`).join('')}</tr>
@@ -82,13 +83,9 @@ export function renderPaperHome(root) {
       window.scrollTo(0, y);
     };
     const onClick = (event) => {
-      if (!event.target.closest('[data-action="csv"]')) return;
-      const url = URL.createObjectURL(new Blob([paperCsv(paperItems())], { type: 'text/csv;charset=utf-8' }));
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = '수기연구-활동지.csv';
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      const action = event.target.closest('[data-action]')?.dataset.action;
+      if (action === 'csv') downloadCsv(paperCsv(paperItems()), '수기연구-활동지.csv');
+      if (action === 'csv-ratings') downloadCsv(ratingsCsv(paperItems()), '수기연구-채점자별-점수.csv');
     };
     draw();
     root.addEventListener('change', onChange);

@@ -6,6 +6,38 @@ import { CHECKLIST_NONE, PROOF_METHOD_OPTIONS, REVISION_CHECKLIST } from './rese
 import { RESEARCH_PROPOSITIONS } from './researchPropositions.js';
 
 export const PAPER_ID = /^P\d{2}-w[1-3]-[1-3]$/;
+
+/** 채점자 자리. r1은 확인·채점 화면(차시가 보임, AI 채점을 볼 수 있음), 나머지는 블라인드 채점 화면만 쓴다 */
+export const PAPER_RATERS = [
+  { id: 'r1', label: '채점자 1' },
+  { id: 'r2', label: '채점자 2 (블라인드)' },
+  { id: 'r3', label: '채점자 3 (블라인드)' },
+];
+export const BLIND_RATERS = PAPER_RATERS.filter((r) => r.id !== 'r1');
+
+/** 2차시에 옮겨 적은 증명을 MIZOU 대화의 AI 답과 비교한 결과(연구자가 고름) */
+export const COPY_OPTIONS = [
+  { id: 'same', label: '거의 그대로 옮김' },
+  { id: 'short', label: '줄여서 옮김' },
+  { id: 'changed', label: '내용을 고쳐서 옮김' },
+  { id: 'other', label: '대화에 없는 증명' },
+  { id: 'none', label: '옮겨 적지 않음' },
+  { id: 'unclear', label: '판단 어려움' },
+];
+
+/** 설계 근거의 종류: 본 것과 나중에 해석한 것을 섞지 않는다 */
+export const DESIGN_KINDS = [
+  { id: 'data', label: '자료에서 확인함' },
+  { id: 'class', label: '수업 중 관찰함' },
+  { id: 'later', label: '나중에 해석함' },
+];
+export const DESIGN_FIELDS = [
+  { key: 'title', label: '제목', rows: 1 },
+  { key: 'finding', label: '종이 활동에서 확인한 점', rows: 3 },
+  { key: 'evidence', label: '근거 자료', rows: 2 },
+  { key: 'reflected', label: '앱에 반영한 내용', rows: 3 },
+  { key: 'check', label: '앱 수업에서 확인할 점', rows: 2 },
+];
 /** 명제 번호(1~3) → 앱의 연구 명제(활동지와 같은 명제) */
 export const paperProblem = (prop) => RESEARCH_PROPOSITIONS[prop - 1];
 
