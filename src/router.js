@@ -63,30 +63,36 @@ import { levelStates } from './state/practiceProgress.js';
 import { escapeHtml } from './ui/dom.js';
 
 // 교사·관리자 화면(role이 있는 주소)은 따로 불러온다(2026-11-30 사용자 결정). 학생이 처음 받는 파일에서 빠진다.
-let staffViews = null;
-let staffLoading = null;
-/** 교사·관리자 화면 묶음을 받는다. 실패하면 다음에 다시 받을 수 있게 비운다 */
-export function loadStaffViews() {
-  staffLoading ??= import('./views/teacher/index.js').then((views) => {
-    staffViews = views;
+// 수기 연구 화면은 관리자만 쓰므로 한 번 더 나눈다(2026-12-01 사용자 결정).
+const staffBundle = { views: null, loading: null, load: () => import('./views/teacher/index.js') };
+const paperBundle = { views: null, loading: null, load: () => import('./views/teacher/paper.js') };
+/** 화면 묶음을 받는다. 실패하면 다음에 다시 받을 수 있게 비운다 */
+function loadBundle(bundle) {
+  bundle.loading ??= bundle.load().then((views) => {
+    bundle.views = views;
     return views;
   }).catch((error) => {
-    staffLoading = null;
+    bundle.loading = null;
     throw error;
   });
-  return staffLoading;
+  return bundle.loading;
 }
-const staff = (name) => (root, params) => staffViews[name](root, params);
+export const loadStaffViews = () => loadBundle(staffBundle);
+export const loadPaperViews = () => loadBundle(paperBundle);
+// 주소의 render에 묶음을 적어 두면, 화면을 그리기 전에 그 묶음을 받는다
+const inBundle = (bundle) => (name, toParams = (params) => params) => Object.assign((root, params) => bundle.views[name](root, toParams(params)), { bundle });
+const staff = inBundle(staffBundle);
+const paper = inBundle(paperBundle);
 
 /**
  * 묶음을 받는 동안의 화면. 받으면 done()을 부르고, 다른 화면으로 갔으면 부르지 않는다.
  * 앱을 열어 둔 사이 새 버전이 배포되면 예전 파일이 없어 받지 못할 수 있다. 저절로 새로 고치지 않고 안내한다.
  */
-function waitForStaffViews(root, done) {
+function waitForBundle(bundle, root, done) {
   let active = true;
   const load = () => {
     root.innerHTML = '<div class="page" data-staff-loading><p class="meta" role="status">화면을 불러오는 중…</p></div>';
-    loadStaffViews().then(() => { if (active) done(); }, (error) => {
+    loadBundle(bundle).then(() => { if (active) done(); }, (error) => {
       console.error(error);
       if (!active) return;
       root.innerHTML = `<div class="page" data-staff-error>
@@ -141,20 +147,20 @@ const ROUTES = [
   { section: 'account', tab: null, title: '내 설정', pattern: /^\/settings(?:\/(account|display|privacy|help))?$/, render: renderSettings },
   { section: 'teacher', role: 'teacher', tab: null, view: 'wide', title: '교사 설정', pattern: /^\/teacher\/settings(?:\/(sessions|research|practice|grading))?$/, render: staff('renderTeacherSettings') },
   { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '관리자 설정', pattern: /^\/admin(?:\/(users|links|ethics|tools|ai|practice|notices|data|audit))?$/, render: staff('renderAdmin') },
-  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '관리자 설정', pattern: /^\/teacher\/admin(?:\/(links|ethics))?$/, render: (root, [tab]) => staffViews.renderAdmin(root, [tab ?? 'users']) },
-  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구', pattern: /^\/admin\/paper$/, render: staff('renderPaperHome') },
-  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 분석', pattern: /^\/admin\/paper\/analysis$/, render: staff('renderPaperAnalysis') },
-  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 블라인드 채점', pattern: /^\/admin\/paper\/blind$/, render: staff('renderPaperBlind') },
-  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 AI 대화', pattern: /^\/admin\/paper\/chats$/, render: staff('renderPaperChats') },
-  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 AI 대화', pattern: /^\/admin\/paper\/chats\/(P\d{2})$/, render: staff('renderPaperChat') },
-  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 학생별 결과', pattern: /^\/admin\/paper\/students$/, render: staff('renderPaperStudents') },
-  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 학생별 결과', pattern: /^\/admin\/paper\/students\/(P\d{2})$/, render: staff('renderPaperStudent') },
-  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 면담', pattern: /^\/admin\/paper\/interviews$/, render: staff('renderPaperInterviews') },
-  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 면담', pattern: /^\/admin\/paper\/interviews\/(P\d{2})$/, render: staff('renderPaperInterview') },
-  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 녹음 관리', pattern: /^\/admin\/paper\/recordings$/, render: staff('renderPaperRecordings') },
-  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 면담 글', pattern: /^\/admin\/paper\/recordings\/(rec-[a-z0-9-]{1,40})$/, render: staff('renderPaperTranscript') },
-  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 설계 근거', pattern: /^\/admin\/paper\/design$/, render: staff('renderPaperDesign') },
-  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구', pattern: /^\/admin\/paper\/(P\d{2}-w[1-3]-[1-3])$/, render: staff('renderPaperReview') },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '관리자 설정', pattern: /^\/teacher\/admin(?:\/(links|ethics))?$/, render: staff('renderAdmin', ([tab]) => [tab ?? 'users']) },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구', pattern: /^\/admin\/paper$/, render: paper('renderPaperHome') },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 분석', pattern: /^\/admin\/paper\/analysis$/, render: paper('renderPaperAnalysis') },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 블라인드 채점', pattern: /^\/admin\/paper\/blind$/, render: paper('renderPaperBlind') },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 AI 대화', pattern: /^\/admin\/paper\/chats$/, render: paper('renderPaperChats') },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 AI 대화', pattern: /^\/admin\/paper\/chats\/(P\d{2})$/, render: paper('renderPaperChat') },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 학생별 결과', pattern: /^\/admin\/paper\/students$/, render: paper('renderPaperStudents') },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 학생별 결과', pattern: /^\/admin\/paper\/students\/(P\d{2})$/, render: paper('renderPaperStudent') },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 면담', pattern: /^\/admin\/paper\/interviews$/, render: paper('renderPaperInterviews') },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 면담', pattern: /^\/admin\/paper\/interviews\/(P\d{2})$/, render: paper('renderPaperInterview') },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 녹음 관리', pattern: /^\/admin\/paper\/recordings$/, render: paper('renderPaperRecordings') },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 면담 글', pattern: /^\/admin\/paper\/recordings\/(rec-[a-z0-9-]{1,40})$/, render: paper('renderPaperTranscript') },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구 설계 근거', pattern: /^\/admin\/paper\/design$/, render: paper('renderPaperDesign') },
+  { section: 'admin', role: 'admin', tab: null, view: 'wide', title: '수기 연구', pattern: /^\/admin\/paper\/(P\d{2}-w[1-3]-[1-3])$/, render: paper('renderPaperReview') },
 ];
 
 const APP_TITLE = '증명 연습실';
@@ -309,9 +315,9 @@ export function startRouter(root) {
       const blocked = route ? roleBlock(route) ?? (route === found ? closedMethodBlock(path) : null) : null;
       if (blocked) {
         root.innerHTML = blocked;
-      } else if (route?.role && !staffViews) {
+      } else if (route?.render.bundle && !route.render.bundle.views) {
         const first = firstRender; // 처음 연 화면이면 받은 뒤에도 초점을 옮기지 않는다
-        cleanup = waitForStaffViews(root, () => render({ refresh: first }));
+        cleanup = waitForBundle(route.render.bundle, root, () => render({ refresh: first }));
       } else if (route) {
         cleanup = route.render(root, params) ?? null;
       } else {
@@ -361,7 +367,8 @@ export function startRouter(root) {
     }
     firstRender = false;
     // 교사·관리자는 다른 화면에 있을 때 미리 받아 둔다(업무판을 바로 열고, 새 버전 배포로 못 받는 일을 줄인다)
-    if (!staffViews && canTeach(u)) loadStaffViews().catch(() => {});
+    if (canTeach(u)) loadStaffViews().catch(() => {});
+    if (isAdmin(u)) loadPaperViews().catch(() => {});
   };
 
   window.addEventListener('hashchange', () => render());
