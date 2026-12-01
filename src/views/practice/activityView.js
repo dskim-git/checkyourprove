@@ -60,6 +60,10 @@ export function renderActivity(root, [methodId, levelId, problemId]) {
   // 그동안은 "채점하는 중…"만(다음 명제 버튼 없음). 'checking' | 'slow'(4초 넘음) | 'refused' | null
   let verifyState = null;
   let justCertified = false;
+  // 서버 모드의 4~7단계는 AI 응답을 받을 때(finish보다 먼저) 확인된 통과가 들어온다.
+  // 그래서 finish가 아니라 활동을 열거나 다시 풀기 시작할 때의 인증 상태와 비교한다(2026-12-01 실제 폰 점검).
+  const aiVerified = verifiedMode() && !ANSWER_LEVELS.includes(level.id);
+  let certifiedAtStart = isCertified(method.id, level.id);
   let confetti = null;
 
   /** 통과 축하: 종이 꽃가루가 화면 위에서 흩날린다(장식, 화면 읽기 프로그램에는 숨김). 동작 줄이기 설정이면 생략한다. */
@@ -94,7 +98,7 @@ export function renderActivity(root, [methodId, levelId, problemId]) {
       saveAttempt(attempt);
     },
     finish({ passed, score = null }) {
-      const before = isCertified(method.id, level.id);
+      const before = aiVerified ? certifiedAtStart : isCertified(method.id, level.id);
       finishAttempt(attempt, { passed, score });
       justCertified = !before && isCertified(method.id, level.id);
       // 서버 모드(5-3b): 1~3단계는 서버가 확인할 때까지 결과를 보이지 않는다(통과 화면은 한 번만)
@@ -145,8 +149,9 @@ export function renderActivity(root, [methodId, levelId, problemId]) {
     }
     const scoreText = attempt.score != null ? ` (${attempt.score}점)` : '';
     const nextLevel = LEVELS[index + 1];
+    const nextOpen = Boolean(nextLevel) && isUnlocked(method.id, index + 1);
     const certText = justCertified
-      ? ` "${level.title}" 단계를 인증했습니다.${nextLevel ? ` 다음 단계 "${nextLevel.title}"${subjectParticle(nextLevel.title)} 열렸습니다.` : ' 이 증명법의 모든 단계를 인증했습니다.'}`
+      ? ` "${level.title}" 단계를 인증했습니다.${nextOpen ? ` 다음 단계 "${nextLevel.title}"${subjectParticle(nextLevel.title)} 열렸습니다.` : nextLevel ? '' : ' 이 증명법의 모든 단계를 인증했습니다.'}`
       : '';
     const passed = attempt.status === 'passed';
     const verifyNote = passed && verifiedMode() && !isVerifiedPass(level.id, problem.id)
@@ -164,7 +169,8 @@ export function renderActivity(root, [methodId, levelId, problemId]) {
       : '';
 
     const next = nextProblem();
-    const nextLevelLink = justCertified && nextLevel
+    // 통과했고 다음 단계가 열려 있으면 늘 보인다(다시 들어오거나 인증 뒤 다른 명제를 풀어도)
+    const nextLevelLink = passed && nextOpen
       ? `<a class="button button--primary" href="${practiceHref(method.id, nextLevel.id)}">다음 단계로: ${escapeHtml(nextLevel.title)}</a>`
       : '';
     return `<section class="result-box ${passed ? 'is-passed' : 'is-ended'}" aria-labelledby="result-heading">
@@ -246,6 +252,7 @@ export function renderActivity(root, [methodId, levelId, problemId]) {
     if (event.target.closest('[data-shell-action="restart"]')) {
       attempt = restartAttempt(attempt, problem, () => activity.createData(problem));
       justCertified = false;
+      certifiedAtStart = isCertified(method.id, level.id);
       verifyState = null;
       draw();
       root.querySelector('[data-activity] input, [data-activity] textarea, [data-activity] button')?.focus();
