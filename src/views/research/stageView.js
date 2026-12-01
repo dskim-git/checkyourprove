@@ -22,6 +22,8 @@ import { bindFields, handleChatShortcut, handleSymbolInsert, keyboardOnlyText } 
 import { mountInkViews } from '../../ui/inkCanvas.js';
 import { penWasUsed } from '../../ui/inkPad.js';
 import { statementHtml } from '../../ui/mathText.js';
+import { guardPaste } from '../../ui/pasteGuard.js';
+import { prettyPowers } from '../../ui/powers.js';
 import {
   checklistField, checklistText, choiceField, handleModeSwitch, methodField, methodText, mountProofPads, noteField, proofField,
   ratioField, readList, readProofInk, showErrors, starField, starsText, syncRatio, syncStars,
@@ -396,9 +398,9 @@ export function renderResearchStage(root, [stageParam, indexParam = '0']) {
       save();
     }
   };
-  const onPaste = (event) => {
-    if (n !== 2 || !event.target.matches?.('[data-field="aiProof"]')) return;
-    event.preventDefault();
+  // 저장된 AI 답과 화면에 보이는 글(거듭제곱이 위 첨자) 모두와 비교한다
+  const aiReplies = () => item.chat.messages.filter((m) => m.role === 'ai').flatMap((m) => [m.text, prettyPowers(m.text)]);
+  const onPasteBlocked = () => {
     item.pasteAttempts += 1;
     save();
     const note = root.querySelector('[data-paste-note]');
@@ -630,10 +632,12 @@ export function renderResearchStage(root, [stageParam, indexParam = '0']) {
   };
 
   draw();
+  // 막은 입력이 저장되거나 입력 횟수에 들어가지 않게 다른 입력 처리보다 먼저 단다
+  const releasePaste = n === 2 && !locked
+    ? guardPaste(root, { selector: '[data-field="aiProof"]', sources: aiReplies, onBlocked: onPasteBlocked })
+    : () => {};
   root.addEventListener('input', onInputCapture, true);
   root.addEventListener('change', onChangeCapture, true);
-  root.addEventListener('paste', onPaste, true);
-  root.addEventListener('drop', onPaste, true);
   root.addEventListener('click', onClick);
   root.addEventListener('submit', onSubmitForm);
   root.addEventListener('keydown', handleChatShortcut);
@@ -652,8 +656,7 @@ export function renderResearchStage(root, [stageParam, indexParam = '0']) {
     window.clearInterval(snapTimer);
     root.removeEventListener('input', onInputCapture, true);
     root.removeEventListener('change', onChangeCapture, true);
-    root.removeEventListener('paste', onPaste, true);
-    root.removeEventListener('drop', onPaste, true);
+    releasePaste();
     root.removeEventListener('click', onClick);
     root.removeEventListener('submit', onSubmitForm);
     root.removeEventListener('keydown', handleChatShortcut);
