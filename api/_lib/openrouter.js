@@ -3,7 +3,7 @@
 // 비용: usage.include로 받은 usage.cost(달러).
 
 const BASE = 'https://openrouter.ai/api/v1';
-const TIMEOUT_MS = 45000;
+export const CALL_MS = 45000; // AI를 한 번 부를 때의 제한 시간(답의 내용을 다 받을 때까지)
 
 export const hasOpenRouterKey = () => Boolean(process.env.OPENROUTER_API_KEY);
 
@@ -15,40 +15,49 @@ export class AiError extends Error {
 }
 
 /**
- * @param {{ models: string[], messages: {role, content}[], maxTokens: number, temperature?: number, plugins?: object[] }} req
- * @returns {Promise<{ text: string, model: string, usage: { promptTokens, completionTokens, costUsd } }>}
+ * AI 제공처에 보내고 답을 모두 받는다(OpenRouter와 Upstage가 함께 씀).
+ * 제공처가 응답만 먼저 시작하고 내용을 늦게 보낼 수 있으므로, 제한 시간은 내용을 다 받은 뒤에 끈다(2026-12-01).
  */
-export async function chatCompletion({ models, messages, maxTokens, temperature = 0.3, plugins, reasoning }) {
-  const list = [...new Set(models.filter(Boolean))];
+export async function postJson(url, { headers, body, timeoutMs = CALL_MS }) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   let res;
+  let text;
   try {
-    res = await fetch(`${BASE}/chat/completions`, {
-      method: 'POST',
-      signal: controller.signal,
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`,
-        'X-Title': 'checkyourprove',
-      },
-      body: JSON.stringify({
-        model: list[0],
-        ...(list.length > 1 ? { models: list } : {}),
-        messages,
-        max_tokens: maxTokens,
-        temperature,
-        usage: { include: true },
-        ...(plugins ? { plugins } : {}),
-        ...(reasoning ? { reasoning } : {}),
-      }),
-    });
+    res = await fetch(url, { method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+    text = await res.text();
   } catch (error) {
-    throw new AiError(error?.name === 'AbortError' ? 'timeout' : 'upstream', error?.message ?? 'fetch failed');
+    throw new AiError(controller.signal.aborted ? 'timeout' : 'upstream', error?.message ?? 'fetch failed');
   } finally {
     clearTimeout(timer);
   }
-  const data = await res.json().catch(() => ({}));
+  try {
+    return { res, data: JSON.parse(text) ?? {} };
+  } catch {
+    return { res, data: {} };
+  }
+}
+
+/**
+ * @param {{ models: string[], messages: {role, content}[], maxTokens: number, temperature?: number, plugins?: object[], timeoutMs?: number }} req
+ * @returns {Promise<{ text: string, model: string, usage: { promptTokens, completionTokens, costUsd } }>}
+ */
+export async function chatCompletion({ models, messages, maxTokens, temperature = 0.3, plugins, reasoning, timeoutMs }) {
+  const list = [...new Set(models.filter(Boolean))];
+  const { res, data } = await postJson(`${BASE}/chat/completions`, {
+    timeoutMs,
+    headers: { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, 'X-Title': 'checkyourprove' },
+    body: {
+      model: list[0],
+      ...(list.length > 1 ? { models: list } : {}),
+      messages,
+      max_tokens: maxTokens,
+      temperature,
+      usage: { include: true },
+      ...(plugins ? { plugins } : {}),
+      ...(reasoning ? { reasoning } : {}),
+    },
+  });
   if (!res.ok || data.error) throw new AiError('upstream', `${res.status} ${data.error?.message ?? ''}`.trim());
   const choice = data.choices?.[0];
   const content = choice?.message?.content;

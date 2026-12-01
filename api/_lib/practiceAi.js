@@ -4,7 +4,7 @@
 // - AI 답은 JSON. 읽지 못하면 더미 점검(services/mockProofChecker.js) 결과를 쓴다(fallback: 'rules').
 // - 돌려주는 모양은 더미 점검과 같다(화면 코드를 바꾸지 않게).
 
-import { complete } from './llm.js';
+import { aiDeadline, complete } from './llm.js';
 import { renderPrompt } from './prompts.js';
 import { getMethod } from '../../src/data/methods.js';
 import { fullProofText, stepText } from '../../src/data/proofModel.js';
@@ -31,12 +31,13 @@ const str = (v, max = 600) => String(v ?? '').trim().slice(0, max);
 
 async function ask({ models, system, user, maxTokens }) {
   const messages = [{ role: 'system', content: system }, { role: 'user', content: user }];
-  const answer = await complete({ models, maxTokens, temperature: 0.2, messages });
+  const deadline = aiDeadline(); // JSON으로 다시 받는 것까지 합쳐
+  const answer = await complete({ models, maxTokens, temperature: 0.2, messages, deadline });
   if (!answer) return null;
   const json = parseJson(answer.text);
   if (json) return { ...answer, json };
   // JSON 꼴이 아니면 한 번 더(그래도 안 되면 부르는 쪽이 규칙 점검을 쓴다)
-  const again = await complete({ models, maxTokens, temperature: 0, messages: [...messages, { role: 'assistant', content: answer.text }, { role: 'user', content: '방금 답을 지시한 JSON 한 개로만 다시 써 주세요. 다른 글은 쓰지 마세요.' }] }).catch(() => null);
+  const again = await complete({ models, maxTokens, temperature: 0, deadline, messages: [...messages, { role: 'assistant', content: answer.text }, { role: 'user', content: '방금 답을 지시한 JSON 한 개로만 다시 써 주세요. 다른 글은 쓰지 마세요.' }] }).catch(() => null);
   const usage = {
     promptTokens: (answer.usage.promptTokens ?? 0) + (again?.usage.promptTokens ?? 0),
     completionTokens: (answer.usage.completionTokens ?? 0) + (again?.usage.completionTokens ?? 0),

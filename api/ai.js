@@ -20,7 +20,7 @@
 
 import { db, fieldValue, handler, HttpError } from './_lib/server.js';
 import { listModels, AiError } from './_lib/openrouter.js';
-import { complete, providerKeys, testModel, isFallback } from './_lib/llm.js';
+import { aiDeadline, complete, providerKeys, testModel, isFallback } from './_lib/llm.js';
 import { activePrompt, PROMPT_DEFAULTS, PROMPT_IDS, renderPrompt } from './_lib/prompts.js';
 import { AI_LIMIT_FIELDS, AI_USES, aiLimits, aiModels, CLASS_LIMIT_KEYS, classDailyLimit, isModelId, kstDate, UPSTAGE_MODELS } from '../src/data/aiConfig.js';
 import { getProblem } from '../src/data/problems/index.js';
@@ -66,11 +66,19 @@ async function checkBudget(limits) {
     throw new HttpError(503, '오늘 AI 사용량이 정해 둔 한도에 닿아 잠시 멈췄어요. 선생님께 알려 주세요. 쓴 내용은 그대로 남아 있어요.');
   }
 }
+/**
+ * 앱 전체의 하루 합계(문서 하나에 모두 더하므로 한꺼번에 몰리면 실패할 수 있다).
+ * 저장하지 못해도 이미 받은 답은 보여 준다(2026-12-01 사용자 결정). 그만큼 비용이 적게 세어지므로 오류 종류만 남긴다.
+ */
 async function addDaily(usage) {
   const inc = fieldValue().increment;
-  await db().doc(`aiDaily/${kstDate()}`).set({
-    calls: inc(1), costUsd: inc(usage?.costUsd ?? 0), promptTokens: inc(usage?.promptTokens ?? 0), completionTokens: inc(usage?.completionTokens ?? 0),
-  }, { merge: true });
+  try {
+    await db().doc(`aiDaily/${kstDate()}`).set({
+      calls: inc(1), costUsd: inc(usage?.costUsd ?? 0), promptTokens: inc(usage?.promptTokens ?? 0), completionTokens: inc(usage?.completionTokens ?? 0),
+    }, { merge: true });
+  } catch (error) {
+    console.error('[ai] 하루 합계를 저장하지 못함', error?.code ?? error?.name ?? '');
+  }
 }
 
 const toKoreanError = (error) => {
@@ -146,7 +154,8 @@ async function researchChat({ token, body }) {
   let retried = false;
   try {
     const models = [fixed.model, fixed.fallback];
-    answer = await complete({ models, messages, maxTokens: limits.maxOutputTokens });
+    const deadline = aiDeadline(); // 다시 만들기까지 합쳐
+    answer = await complete({ models, messages, maxTokens: limits.maxOutputTokens, deadline });
     if (!answer) {
       const mock = await mockResearchChat({ input: { propositionId: problem.id, messages: turns } });
       answer = { text: mock.text, model: 'mock', usage: { promptTokens: 0, completionTokens: 0, costUsd: 0 } };
@@ -157,6 +166,7 @@ async function researchChat({ token, body }) {
         const again = await complete({
           models,
           maxTokens: limits.maxOutputTokens,
+          deadline,
           messages: [...messages, { role: 'assistant', content: answer.text }, { role: 'user', content: `(시스템 안내) 방금 답에 교육과정 밖의 개념(${beyondCurriculum(answer.text, problem).join(', ')})이 들어 있어요. 규칙 3·4에 맞게 범위 안의 개념만으로 다시 답하세요.` }],
         }).catch(() => null);
         if (again) answer = { ...again, usage: { promptTokens: (answer.usage.promptTokens ?? 0) + (again.usage.promptTokens ?? 0), completionTokens: (answer.usage.completionTokens ?? 0) + (again.usage.completionTokens ?? 0), costUsd: (answer.usage.costUsd ?? 0) + (again.usage.costUsd ?? 0) } };
