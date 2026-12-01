@@ -21,7 +21,7 @@ import { escapeHtml, formatDateTime } from '../../ui/dom.js';
 import { breadcrumb, chatMessages, mockAiNote, notice, renderNotFound } from '../../ui/components.js';
 import { inkViewHtml, mountInkViews } from '../../ui/inkCanvas.js';
 import { statementHtml } from '../../ui/mathText.js';
-import { checkedRevisions, gradingQueue, groupPosition, hasExtras, pendingChecks, radioLines, revisionLabel } from './gradingParts.js';
+import { checkedRevisions, drawAiMarks, gradingQueue, groupPosition, hasExtras, pendingChecks, radioLines, revisionLabel } from './gradingParts.js';
 
 const methodText = (id, other) => (id === 'other' ? `기타: ${other || '쓰지 않음'}` : methodOptionLabel(id) || '고르지 않음');
 
@@ -222,18 +222,7 @@ export function renderGrade(root, [key]) {
       completeness: { value: ai.completeness, text: `AI: ${optionLabel(COMPLETENESS_OPTIONS, ai.completeness)}`, reason: '' },
       actualMethod: { value: ai.actualMethod, text: `AI: ${optionLabel(ACTUAL_METHOD_OPTIONS, ai.actualMethod)}`, reason: '' },
     } : {};
-    root.querySelectorAll('[data-ai-for]').forEach((slot) => {
-      const name = slot.dataset.aiFor;
-      const mark = marks[name];
-      const group = root.querySelector(`#g-${name}`);
-      group?.querySelectorAll('.tag--ai').forEach((tag) => tag.remove());
-      slot.hidden = !mark;
-      slot.innerHTML = mark ? `<span class="tag tag--ai">${escapeHtml(mark.text)}</span>${mark.reason ? `<span>${escapeHtml(mark.reason)}</span>` : ''}` : '';
-      if (mark) {
-        const label = group?.querySelector(`input[value="${mark.value}"]`)?.closest('label')?.querySelector('span');
-        label?.insertAdjacentHTML('beforeend', ' <span class="tag tag--ai" aria-label="AI가 고른 점수">AI</span>');
-      }
-    });
+    drawAiMarks(root, marks);
   }
 
   async function runAi() {

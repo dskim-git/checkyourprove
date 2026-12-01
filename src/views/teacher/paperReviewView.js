@@ -15,7 +15,7 @@ import {
 import { breadcrumb, notice, renderNotFound } from '../../ui/components.js';
 import { escapeHtml } from '../../ui/dom.js';
 import { statementHtml } from '../../ui/mathText.js';
-import { radioLines } from './gradingParts.js';
+import { drawAiMarks, radioLines } from './gradingParts.js';
 import { paperQueue, reviewHref, SAVE_TEXT, withPaper } from './paperParts.js';
 
 const labelOf = (options, id) => options.find((o) => o.id === id)?.label ?? id;
@@ -127,15 +127,11 @@ function mount(root, id) {
         ${stale || ai.fallback ? '' : '<div class="actions actions--start"><button type="button" class="button button--ghost button--small" data-action="ai-apply">비어 있는 기준만 AI 점수로 채우기</button></div>'}` : ''}
       ${aiError ? `<p class="field__error" role="alert">${escapeHtml(aiError)}</p>` : ''}`;
     const marks = ai ? {
-      ...Object.fromEntries(DEFAULT_RUBRIC.map((c) => [`c-${c.id}`, { text: `AI ${ai.criteria[c.id]}점`, reason: ai.reasons?.[c.id] ?? '' }])),
-      completeness: { text: `AI: ${labelOf(COMPLETENESS_OPTIONS, ai.completeness)}`, reason: '' },
-      actualMethod: { text: `AI: ${labelOf(ACTUAL_METHOD_OPTIONS, ai.actualMethod)}`, reason: '' },
+      ...Object.fromEntries(DEFAULT_RUBRIC.map((c) => [`c-${c.id}`, { value: ai.criteria[c.id], text: `AI ${ai.criteria[c.id]}점`, reason: ai.reasons?.[c.id] ?? '' }])),
+      completeness: { value: ai.completeness, text: `AI: ${labelOf(COMPLETENESS_OPTIONS, ai.completeness)}`, reason: '' },
+      actualMethod: { value: ai.actualMethod, text: `AI: ${labelOf(ACTUAL_METHOD_OPTIONS, ai.actualMethod)}`, reason: '' },
     } : {};
-    root.querySelectorAll('[data-ai-for]').forEach((slot) => {
-      const m = marks[slot.dataset.aiFor];
-      slot.hidden = !m;
-      slot.innerHTML = m ? `<span class="tag tag--ai">${escapeHtml(m.text)}</span>${m.reason ? `<span>${escapeHtml(m.reason)}</span>` : ''}` : '';
-    });
+    drawAiMarks(root, marks);
   }
 
   function drawZoom() {

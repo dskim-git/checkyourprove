@@ -78,3 +78,21 @@ export function radioLines({ name, legend, options, value, help = '', required =
     <p class="field__error" data-error-for="${escapeHtml(name)}" hidden></p>
   </fieldset>`;
 }
+
+/**
+ * AI 채점 결과를 채점 칸에 표시: 위에는 점수와 근거, AI가 고른 선택지에는 "AI" 표시(앱 수업과 수기 연구가 함께 씀).
+ * 고른 점수는 바꾸지 않는다. marks = { 칸 이름: { value, text, reason } }, 없는 칸의 표시는 지운다.
+ */
+export function drawAiMarks(root, marks) {
+  root.querySelectorAll('[data-ai-for]').forEach((slot) => {
+    const name = slot.dataset.aiFor;
+    const mark = marks[name];
+    const group = root.querySelector(`#g-${name}`);
+    group?.querySelectorAll('.tag--ai').forEach((tag) => tag.remove());
+    slot.hidden = !mark;
+    slot.innerHTML = mark ? `<span class="tag tag--ai">${escapeHtml(mark.text)}</span>${mark.reason ? `<span>${escapeHtml(mark.reason)}</span>` : ''}` : '';
+    if (!mark) return;
+    const label = group?.querySelector(`input[value="${mark.value}"]`)?.closest('label')?.querySelector('span');
+    label?.insertAdjacentHTML('beforeend', ' <span class="tag tag--ai" aria-label="AI가 고른 선택지">AI</span>');
+  });
+}
