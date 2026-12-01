@@ -21,10 +21,9 @@ document.querySelector('.skip-link')?.addEventListener('click', (event) => {
 async function start() {
   if (isFirebase) {
     main.innerHTML = '<div class="page"><p class="meta" role="status">계정 정보를 불러오는 중…</p></div>';
-    const tag = document.querySelector('.app-bar .tag--proto');
-    if (tag) tag.textContent = '시범';
+    document.querySelector('.app-bar .tag--proto')?.remove(); // 실제로 쓰는 앱에는 "프로토타입" 표시가 필요 없다
     const foot = document.querySelector('.app-foot p');
-    if (foot) foot.textContent = '시범 운영 중입니다. 계정과 학습·탐구 기록은 서버에 저장합니다. AI와 탐구하기와 증명 연습의 점검은 서버를 거쳐 AI가 답합니다. AI도 틀릴 수 있어요.';
+    if (foot) foot.textContent = '계정과 학습·탐구 기록은 서버에 저장합니다. AI와 탐구하기와 증명 연습의 점검은 서버를 거쳐 AI가 답합니다. AI도 틀릴 수 있어요.';
     try {
       const { initAccountSync } = await import('./firebase/accountSync.js');
       await initAccountSync();
