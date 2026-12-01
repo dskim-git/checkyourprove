@@ -1,6 +1,6 @@
 // 내 설정 (설정 정리 작업, 2026-11-27 사용자 결정): 학생·일반인의 설정이자, 교사·관리자의 개인 설정. 위쪽 탭, 탭마다 주소.
 //   #/settings/account  계정: 내 정보, 역할·상태, 참여한 세션과 세션 코드 입력, 로그아웃
-//   #/settings/display  화면·입력: 글자 크기, 대비 높이기, 움직임 줄이기, 증명 칸 기본 입력 방식, 손가락으로도 쓰기
+//   #/settings/display  화면·입력: 화면 색, 글자 크기, 대비 높이기, 움직임 줄이기, 증명 칸 기본 입력 방식, 손가락으로도 쓰기
 //   #/settings/privacy  개인정보: 연구 참여(동의) 상태, 내 기록 내려받기, 기록 삭제·탈퇴 요청과 처리 상황, 개인정보 처리 안내
 //   #/settings/help     도움말: 역할별 사용 안내, 문의처(관리자가 정함), 앱 정보
 
@@ -8,7 +8,7 @@ import { addRequest, getAdmin, REQUEST_TYPES, requestsOf } from '../state/adminS
 import {
   canTeach, currentUser, displayName, ethics, isAdmin, roleLabel, signOut, STATUS_LABELS,
 } from '../state/accountStore.js';
-import { FONT_SCALES, getPrefs, INPUT_MODES, resetPrefs, savePrefs } from '../state/prefsStore.js';
+import { FONT_SCALES, getPrefs, INPUT_MODES, resetPrefs, savePrefs, THEMES } from '../state/prefsStore.js';
 import { listAttempts } from '../state/attemptStore.js';
 import { getConsent, getResearch } from '../state/researchStore.js';
 import { findSession, formatCode, getSessions, sessionLabel } from '../state/sessionStore.js';
@@ -66,6 +66,7 @@ export function renderSettings(root, [tabParam]) {
     return `<form class="settings-form" data-prefs-form novalidate>
       <section class="panel" aria-labelledby="dp-screen">
         <h2 id="dp-screen" class="section-title">화면</h2>
+        <fieldset class="choice-group"><legend class="field__label">화면 색</legend><p class="field__help">어두운 화면에서도 펜 필기 칸과 손글씨 사진은 종이처럼 밝게 보입니다.</p>${radioRow('theme', THEMES, p.theme)}</fieldset>
         <fieldset class="choice-group"><legend class="field__label">글자 크기</legend>${radioRow('fontScale', FONT_SCALES, p.fontScale)}</fieldset>
         <label class="check"><input type="checkbox" name="contrast"${p.contrast === 'high' ? ' checked' : ''}><span>대비 높이기 <span class="meta">흐린 글씨와 선을 더 진하게 합니다.</span></span></label>
         <label class="check"><input type="checkbox" name="motion"${p.motion === 'reduce' ? ' checked' : ''}><span>움직임 줄이기 <span class="meta">화면이 바뀔 때의 움직임과 원리 설명의 움직이는 그림을 줄입니다. 꺼 두면 기기 설정을 따릅니다.</span></span></label>
@@ -167,7 +168,7 @@ export function renderSettings(root, [tabParam]) {
   const onChange = (event) => {
     const t = event.target;
     if (!t.closest('[data-prefs-form]')) return;
-    if (t.name === 'fontScale' || t.name === 'inputMode') savePrefs({ [t.name]: t.value });
+    if (t.name === 'theme' || t.name === 'fontScale' || t.name === 'inputMode') savePrefs({ [t.name]: t.value });
     if (t.name === 'contrast') savePrefs({ contrast: t.checked ? 'high' : 'normal' });
     if (t.name === 'motion') savePrefs({ motion: t.checked ? 'reduce' : 'system' });
     if (t.name === 'fingerDefault') savePrefs({ fingerDefault: t.checked });

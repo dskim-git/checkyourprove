@@ -133,7 +133,7 @@ body[data-view='wide'] .app-foot { padding-bottom: var(--space-lg); }
 .tab-bar__item .icon { width: 24px; height: 24px; }
 .tab-bar__item:hover { color: var(--color-ink); background: var(--color-paper-2); }
 .tab-bar__item:active { background: var(--color-paper-3); }
-.tab-bar__item[aria-current='page'] { color: var(--color-ink); background: var(--color-accent); font-weight: var(--display-weight); }
+.tab-bar__item[aria-current='page'] { color: var(--color-accent-ink); background: var(--color-accent); font-weight: var(--display-weight); }
 
 /* 화면 공통 */
 .page { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-lg); }

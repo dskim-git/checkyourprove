@@ -30,7 +30,7 @@
 .button--primary {
   background: var(--grain), var(--color-accent);
   color: var(--color-accent-ink);
-  box-shadow: 0 var(--edge) 0 0 var(--color-accent-deep), 2px calc(var(--edge) + 4px) 10px -3px color-mix(in oklab, var(--color-ink) 28%, transparent);
+  box-shadow: 0 var(--edge) 0 0 var(--color-accent-deep), 2px calc(var(--edge) + 4px) 10px -3px color-mix(in oklab, var(--color-shade) 28%, transparent);
   transition-timing-function: var(--ease-spring);
 }
 .button--primary:hover { color: var(--color-accent-ink); }
@@ -85,7 +85,7 @@
 .modal { width: calc(100% - var(--space-lg)); max-width: 64rem; max-height: calc(100dvh - var(--space-xl)); padding: 0; border: 0; border-radius: var(--radius-card); background: var(--grain), var(--color-paper); color: var(--color-ink); box-shadow: var(--shadow-lift); }
 .modal[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
 .modal--narrow { max-width: 28rem; }
-.modal::backdrop { background: color-mix(in oklab, var(--color-ink) 45%, transparent); }
+.modal::backdrop { background: color-mix(in oklab, var(--color-shade) 45%, transparent); }
 .modal__head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); padding: var(--space-sm) var(--space-sm) var(--space-sm) var(--space-lg); border-bottom: var(--rule-hair) solid var(--color-rule); }
 .modal__title { font-size: var(--text-lg); }
 .modal__body { display: grid; gap: var(--space-md); align-content: start; padding: var(--space-md) var(--space-lg) var(--space-lg); overflow-y: auto; overscroll-behavior: contain; }
@@ -298,7 +298,7 @@ details[open] > summary::after { rotate: 225deg; translate: 0 2px; }
 .data-table .wrap { min-width: 14em; }
 .data-table--compact th, .data-table--compact td { padding: var(--space-xs); }
 
-.code-block { overflow-x: auto; padding: var(--space-md); border-radius: var(--radius-stock); background: var(--color-ink); color: var(--color-on-ink); white-space: pre; }
+.code-block { overflow-x: auto; padding: var(--space-md); border-radius: var(--radius-stock); background: var(--color-panel); color: var(--color-on-panel); white-space: pre; }
 .proof-text { white-space: pre-wrap; padding: var(--space-md); border-radius: var(--radius-stock); background: var(--color-card); box-shadow: inset 0 0 0 1px var(--color-rule); line-height: 1.75; }
 
 /* 단계 표시 (AI와 탐구하기) */
