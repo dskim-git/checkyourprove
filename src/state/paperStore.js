@@ -7,18 +7,19 @@
 //   design  설계 근거 { title, kind, finding, evidence, reflected, check, draft, removed }
 //   interviews 면담 { selection: { types, reasons, note, at } | null, status, scheduledAt, interviewer, consent, questions, memo, history … }. id = P01
 //   recordings 녹음 정보 { code, createdAt, durationMs, mimeType, size, parts, transcript }: 서버 함수만 쓴다(파일은 state/paperRecordings.js, 글은 state/paperTranscripts.js)
+//   open    서술 답 묶음 { groups: [{ id, label, desc }], assign: { 항목 id: 묶음 id }, keys: { 항목 id: 글 확인값 }, ai, editedAt }. id = 1-note (services/paperOpen.js)
 //   surveys 학생별 사전·사후 설문 { code, class, pre: [20개] | null, post, resubmitted }: 바꾸지 않음
 //   stats   설문 통계처럼 미리 계산한 값(학생별 응답은 넣지 않음)
 // 수기 화면을 열 때만 받는다. 고친 값은 잠시 모았다가 바뀐 칸만 쓴다.
 
 import { DEFAULT_RUBRIC } from '../data/rubric.js';
-import { BLIND_RATERS, paperFields } from '../data/paperStudy.js';
+import { BLIND_RATERS, PAPER_OPEN_ID, paperFields } from '../data/paperStudy.js';
 
 let backend = null;
 let session = 0; // 로그인한 계정이나 통로가 바뀔 때마다 커진다
 let loading = null;
 let items = new Map();
-const emptyTables = () => ({ reviews: new Map(), ratings: new Map(), chatReviews: new Map(), design: new Map(), interviews: new Map(), recordings: new Map() });
+const emptyTables = () => ({ reviews: new Map(), ratings: new Map(), chatReviews: new Map(), design: new Map(), interviews: new Map(), recordings: new Map(), open: new Map() });
 let tables = emptyTables();
 let chats = new Map();
 let surveys = new Map();
@@ -170,6 +171,8 @@ export const saveChatReview = (code, patch) => (chats.has(code) ? savePaper('cha
 export const savePaperInterview = (code, patch) => (paperCodes().includes(code) ? savePaper('interviews', code, patch) : undefined);
 export const paperRecordingApi = (action, payload) => (backend ? backend.recordingApi(action, payload) : Promise.reject(new Error('서버에 연결되지 않았어요.')));
 export const saveDesignNote = (id, patch) => savePaper('design', id, patch);
+export const openCoding = (qid) => tables.open.get(qid) ?? null;
+export const saveOpenCoding = (qid, patch) => (PAPER_OPEN_ID.test(qid) ? savePaper('open', qid, patch) : undefined);
 
 function savePaper(table, id, patch) {
   const key = `${table}/${id}`;

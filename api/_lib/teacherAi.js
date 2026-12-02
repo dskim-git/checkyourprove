@@ -10,6 +10,8 @@ import { getMethod } from '../../src/data/methods.js';
 import { checkMath, issueLine } from '../../src/services/mathCheck.js';
 import { assessProof } from '../../src/services/mockGradeAssist.js';
 import { suggestChatTags } from '../../src/services/mockChatTagAssist.js';
+import { cleanAssign, cleanGroups, ruleAssign, ruleGroups } from '../../src/services/openGroups.js';
+import { RESEARCH_PROPOSITIONS } from '../../src/data/researchPropositions.js';
 
 const str = (v, max = 600) => String(v ?? '').trim().slice(0, max);
 const COMPLETENESS = ['complete', 'partial', 'none'];
@@ -95,4 +97,31 @@ export async function aiChatTagAssist({ problem, input, models, prompt, maxToken
   });
   const conversation = (Array.isArray(j.conversation) ? j.conversation : []).filter((x) => scopeOk(x?.tag, null)).map((x) => ({ tag: x.tag, reason: str(x.reason, 400) }));
   return { answer, result: { messages: out, conversation, summary: str(j.summary, 300) } };
+}
+
+// ── 수기 연구: 서술 답 묶기 (2026-12-02) ──
+const NL = '\n';
+const statements = () => RESEARCH_PROPOSITIONS.slice(0, 3).map((p, k) => `명제 ${k + 1}: ${p.statement}`).join(NL);
+const answerLines = (answers) => answers.map((a) => `[${a.n}]${a.prop ? ` (명제 ${a.prop})` : ''} ${a.text}`).join(NL);
+
+/** 1단계: 묶음 정하기. { result: { groups }, answer, fallback } */
+export async function aiOpenGroups({ input, models, prompt, maxTokens }) {
+  const { question, answers } = input;
+  const system = renderPrompt(prompt.template, { question, statements: statements(), count: answers.length });
+  const answer = await ask({ models, system, user: `학생들의 답:${NL}${answerLines(answers)}`, maxTokens });
+  const groups = cleanGroups(answer?.json?.groups);
+  if (groups.length < 2) return { result: { groups: ruleGroups(answers) }, answer, fallback: 'rules' };
+  return { result: { groups }, answer };
+}
+
+/** 2단계: 답을 묶음에 나누기. { result: { assign: { n: 묶음 id } }, answer, fallback } */
+export async function aiOpenAssign({ input, models, prompt, maxTokens }) {
+  const { question, answers, groups } = input;
+  const system = renderPrompt(prompt.template, { question, statements: statements(), groups: groups.map((g) => `- ${g.id} "${g.label}": ${g.desc}`).join(NL) });
+  const answer = await ask({ models, system, user: `학생들의 답:${NL}${answerLines(answers)}`, maxTokens });
+  const got = cleanAssign(answer?.json?.answers, answers, groups);
+  if (!Object.keys(got).length) return { result: { assign: ruleAssign(answers, groups) }, answer, fallback: 'rules' };
+  // AI가 빠뜨린 답은 규칙으로 채운다(몇 개를 채웠는지 알린다)
+  const missing = answers.filter((a) => !(String(a.n) in got));
+  return { result: { assign: { ...ruleAssign(missing, groups), ...got }, filled: missing.length }, answer };
 }

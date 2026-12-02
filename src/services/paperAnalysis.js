@@ -45,6 +45,7 @@ export function scoreSummary(items, source = 'r1') {
   return {
     triples: triples.length,
     students: students(triples),
+    overall: byStage(triples, score), // 세 차시를 모두 채점한 학생·명제의 차시별 평균
     improve: studentMean(triples, improve),
     gap: studentMean(triples, gap),
     byProp: PROPS.map((prop) => {

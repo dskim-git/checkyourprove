@@ -92,6 +92,10 @@ export const PAPER_FIELDS = {
 };
 export const paperFields = (stage) => PAPER_FIELDS[stage] ?? [];
 
+/** 서술 답(연구 분석 > 서술 답). id는 '차시-칸'이며 묶음을 저장하는 paperOpen 문서의 id로도 쓴다 */
+export const PAPER_OPEN = PAPER_STAGES.flatMap((s) => paperFields(s.n).filter((f) => f.open).map((f) => ({ id: `${s.n}-${f.key}`, stage: s.n, key: f.key, label: `${s.short} ${f.label}` })));
+export const PAPER_OPEN_ID = /^[1-3]-(note|aiFix|helpful)$/;
+
 /** 증명의 판독이 맞았는지(처음 판독한 글 기준). 판독 정확도를 내는 데 쓴다 */
 export const READING_OPTIONS = [
   { id: 'same', label: '그대로 맞음' },

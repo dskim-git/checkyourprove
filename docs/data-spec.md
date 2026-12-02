@@ -215,6 +215,8 @@ Storage: recordings/{sessionId}/{uid}/{파일}   면담 녹음 (교사·관리�
 - `paperChats/{P01}`: 이름을 지운 MIZOU 대화 `{ code, class, messages: [{ role, text, props }], breaks, unsure }`. `props`는 그 말이 다룬 명제들의 초안, `unsure`는 확인할 말 번호, `breaks`는 다시 접속한 곳입니다. 올리는 도구만 쓰고 바꾸지 않습니다.
 - `paperChatReviews/{P01}`: 고친 명제 연결(`props`), 말마다 붙인 태그(`tags`), 명제별 대화 전체 태그(`whole`), 옮겨 적은 증명과 비교한 결과(`copy`), 메모, AI 태그 제안(`ai`)과 보기 전 태그(`beforeAi`), `doneAt`. 브라우저에서 지울 수 없습니다.
 - `paperDesign/{id}`: 설계 근거(종류, 확인한 점, 근거 자료, 앱에 반영한 내용, 앱 수업에서 확인할 점). `draft`는 선생님이 확인하기 전의 초안이고, 지우면 `removed`만 켭니다.
+- `paperOpen/{1-note}`(2026-12-02 사용자 요청, 연구 분석 > 서술 답): 서술 답 질문(`1-note` 막힌 지점, `2-note` AI 답변의 특징, `3-aiFix` AI 증명에서 보완할 점, `3-helpful` 도움이 된 점)마다 묶음 `{ groups: [{ id, label, desc }], assign: { 항목 id: 묶음 id }, keys: { 항목 id: 글 확인값 }, ai: { model, promptVersion, fallback, at }, editedAt }`. 답 글은 다시 쓰지 않고 짧은 확인값만 둡니다(관리자가 판독을 고치면 그 답은 다시 나눌 답이 됨). 관리자가 읽고 쓰며 브라우저에서 지울 수 없습니다.
+- **외부 전송(서술 답)**: 관리자가 "AI로 비슷한 답 묶기"를 누를 때만 서버 함수(`api/ai.js` `paperOpenGroups`·`paperOpenAssign`, 관리자만)가 답 글과 명제 번호를 교사 보조용 모델로 보냅니다. 연구 번호·반·손글씨 그림은 보내지 않고, 답 번호는 그 요청 안에서만 쓰는 순서입니다. `teacherAiLogs`에는 종류(`open-groups`·`open-assign`)와 AI의 답(묶음과 번호)만 남고 학생 답 글은 남지 않습니다. AI를 쓸 수 없으면 낱말 규칙으로 묶고 화면에 알립니다.
 - `paperStats/survey`: 미리 계산한 설문 통계(전체, 일부 학생 제외, 반별). 학생별 응답은 넣지 않습니다.
 - `paperSurveys/{P01}`(2026-11-30 사용자 결정): 학생별 사전·사후 설문 `{ code, class, pre, post, resubmitted }`. `pre`·`post`는 1~5점 응답 20개이고, 내지 않았으면 `null`입니다. `resubmitted`는 사전 설문을 두 번 낸 학생(나중 응답을 씀)입니다. 올리는 도구만 쓰고 바꾸지 않습니다.
 - `paperInterviews/{P01}`(2026-11-30 사용자 결정): 면담 대상으로 정한 이유(`selection`: 유형, 그때의 근거. 대상에서 빼면 `null`)와 면담 기록(상태, 일시, 면담자, 동의를 받은 날짜, 질문과 학생 답 메모, 전체 메모, 상태가 바뀐 기록). 바뀐 칸만 씁니다. 대상에서 빼도 기록은 남고, 브라우저에서 지울 수 없습니다. 이름과 학번은 적지 않습니다.

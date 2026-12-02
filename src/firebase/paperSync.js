@@ -4,6 +4,7 @@
 //   paperChats/{P01}   MIZOU 대화(이름을 지움. 올리는 도구만 쓰고 관리자가 읽음)
 //   paperRatings/{P01-w1-1_r2}, paperChatReviews/{P01}, paperDesign/{id}: 블라인드 채점, 대화 확인, 설계 근거(관리자가 읽고 씀)
 //   paperInterviews/{P01}  면담 후보 선정과 기록(관리자가 읽고 씀)
+//   paperOpen/{1-note}     서술 답 묶음(관리자가 읽고 씀, 2026-12-02)
 //   paperRecordings/{id}   면담 녹음 정보(서버 함수만 쓰고 관리자가 읽음). 파일은 서버 함수로만 주고받는다
 //   paperSurveys/{P01}     학생별 사전·사후 설문 응답(올리는 도구만 쓰고 관리자가 읽음)
 //   paperStats/{name}  설문 통계(올리는 도구만 쓰고 관리자가 읽음)
@@ -12,7 +13,7 @@
 import { collection, doc, getDocs, onSnapshot, setDoc } from 'firebase/firestore';
 import { applyRemotePaper, setPaperBackend } from '../state/paperStore.js';
 
-const TABLES = { reviews: 'paperReviews', ratings: 'paperRatings', chatReviews: 'paperChatReviews', design: 'paperDesign', interviews: 'paperInterviews', recordings: 'paperRecordings' };
+const TABLES = { reviews: 'paperReviews', ratings: 'paperRatings', chatReviews: 'paperChatReviews', design: 'paperDesign', interviews: 'paperInterviews', recordings: 'paperRecordings', open: 'paperOpen' };
 let unsubs = [];
 const stopReviews = () => {
   unsubs.forEach((f) => f());

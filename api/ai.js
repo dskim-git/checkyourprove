@@ -30,7 +30,8 @@ import { requestResearchChat as mockResearchChat } from '../src/services/mockAiS
 import { aiCoach, aiGrade, aiStepCheck } from './_lib/practiceAi.js';
 import { markPass, stepProgress } from './_lib/verified.js';
 import { parseRecommendation } from './_lib/advisor.js';
-import { aiChatTagAssist, aiGradeAssist } from './_lib/teacherAi.js';
+import { aiChatTagAssist, aiGradeAssist, aiOpenAssign, aiOpenGroups } from './_lib/teacherAi.js';
+import { ASSIGN_BATCH, cleanAnswers, cleanGroups, GROUP_ANSWERS_MAX } from '../src/services/openGroups.js';
 
 const now = () => new Date().toISOString();
 const MAX_TURNS = 40;
@@ -269,18 +270,31 @@ async function practiceAction(action, { token, body }) {
 const TEACHER = {
   teacherGradeAssist: { kind: 'grade-assist', promptId: 'gradeAssist', run: aiGradeAssist },
   teacherChatTagAssist: { kind: 'chat-tag-assist', promptId: 'chatTagAssist', run: aiChatTagAssist },
+  // 수기 연구의 서술 답 묶기(관리자만, 2026-12-02): 답 글과 명제 번호만 받는다(연구 번호는 받지 않음)
+  paperOpenGroups: { kind: 'open-groups', promptId: 'openGroups', run: aiOpenGroups, admin: true },
+  paperOpenAssign: { kind: 'open-assign', promptId: 'openAssign', run: aiOpenAssign, admin: true },
 };
 const s200 = (v, max = 200) => String(v ?? '').slice(0, max);
 
 async function teacherAction(action, { token, body }) {
   if (token.role !== 'admin' && token.role !== 'teacher') throw new HttpError(403, '교사만 쓸 수 있어요.');
   const spec = TEACHER[action];
-  const problem = getProblem(String(body.propositionId ?? ''));
-  if (!problem?.steps?.length) throw new HttpError(400, '그런 명제가 없어요.');
+  if (spec.admin && token.role !== 'admin') throw new HttpError(403, '관리자만 쓸 수 있어요.');
+  const problem = spec.admin ? null : getProblem(String(body.propositionId ?? ''));
+  if (!spec.admin && !problem?.steps?.length) throw new HttpError(400, '그런 명제가 없어요.');
   const settings = await aiSettings();
   const { limits } = settings;
   let input;
-  if (spec.kind === 'grade-assist') {
+  if (spec.admin) {
+    const question = s200(body.question, 100);
+    const answers = cleanAnswers(body.answers, spec.kind === 'open-groups' ? GROUP_ANSWERS_MAX : ASSIGN_BATCH);
+    if (!question || !answers.length) throw new HttpError(400, '묶을 답이 없어요.');
+    input = { question, answers };
+    if (spec.kind === 'open-assign') {
+      input.groups = cleanGroups(body.groups);
+      if (input.groups.length < 2) throw new HttpError(400, '묶음이 2개 이상 있어야 나눌 수 있어요.');
+    }
+  } else if (spec.kind === 'grade-assist') {
     const proofText = String(body.proofText ?? '');
     if (!proofText.trim()) throw new HttpError(400, '채점할 글이 없어요.');
     if (proofText.length > limits.maxChars * 3) throw new HttpError(400, `증명은 ${limits.maxChars * 3}자까지 보낼 수 있어요.`);
@@ -310,13 +324,13 @@ async function teacherAction(action, { token, body }) {
     out = await spec.run({ problem, input, models: [model, fallback], prompt, maxTokens: Math.max(limits.maxOutputTokens, 3000) });
   } catch (error) {
     await db().doc(`aiUsage/${token.uid}`).set({ teacher: fieldValue().increment(-1) }, { merge: true }).catch(() => {});
-    await db().collection('teacherAiLogs').add({ uid: token.uid, at: now(), kind: spec.kind, propositionId: problem.id, error: String(error?.message ?? error).slice(0, 300), requested: [model, fallback], promptVersion: prompt.version });
+    await db().collection('teacherAiLogs').add({ uid: token.uid, at: now(), kind: spec.kind, propositionId: problem?.id ?? null, error: String(error?.message ?? error).slice(0, 300), requested: [model, fallback], promptVersion: prompt.version });
     throw toKoreanError(error);
   }
   const usedModel = out.answer?.model ?? 'mock';
   const usage = out.answer?.usage ?? { promptTokens: 0, completionTokens: 0, costUsd: 0 };
   await db().collection('teacherAiLogs').add({
-    uid: token.uid, at: now(), kind: spec.kind, propositionId: problem.id, model: usedModel, requested: [model, fallback],
+    uid: token.uid, at: now(), kind: spec.kind, propositionId: problem?.id ?? null, model: usedModel, requested: [model, fallback],
     promptVersion: prompt.version, promptEdited: prompt.edited, fallback: out.fallback ?? null, output: out.answer?.text ?? null, usage,
   });
   await addDaily(usage);
