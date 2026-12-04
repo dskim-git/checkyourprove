@@ -7,17 +7,12 @@ import { studentSummaries } from '../../services/paperStudents.js';
 import { classCompare, correlation, effectWord, LINK_MIN, pText, surveyDetail, verdict } from '../../services/paperSurveyStats.js';
 import { columns } from '../../ui/charts.js';
 import { notice } from '../../ui/components.js';
-import { choiceChips, dashCard, dashTable, dumbbell, findings, foldTable, forest, glossary, jumpBar, likertBars, pairPlot, percentText, signedNum, verdictBadge } from '../../ui/dashboard.js';
+import { choiceChips, dashCard, dashTable, dumbbell, findings, foldTable, forest, glossary, josa, jumpBar, likertBars, pairPlot, percentText, signedNum, verdictBadge } from '../../ui/dashboard.js';
 import { escapeHtml } from '../../ui/dom.js';
 
 const n2 = (v) => (Number.isFinite(v) ? v.toFixed(2) : '–'); // 변화가 모두 같으면 dz처럼 계산할 수 없는 값이 있다
 const range = (f) => `${signedNum(f.lo)} ~ ${signedNum(f.hi)}`;
 const itemName = (name) => name.replace(/^(\d+\.\s*)나는\s+/, '$1');
-/** 받침에 따라 조사 고르기. pair: ['은', '는']처럼 [받침 있음, 없음] */
-const josa = (word, [a, b]) => {
-  const c = word.charCodeAt(word.length - 1);
-  return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 ? a : b;
-};
 const joinNames = (list) => list.map((x) => `${x.name}(${signedNum(x.diff)})`).join(', ');
 
 const pickSet = (survey, setId) => survey.sets.find((s) => s.id === setId) ?? survey.sets[0];

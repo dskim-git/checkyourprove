@@ -8,6 +8,11 @@ import { escapeHtml } from './dom.js';
 const num = (v, d = 2) => (v == null ? '–' : Number(v).toFixed(d));
 export const signedNum = (v, d = 2) => (v == null ? '–' : `${Number(v.toFixed(d)) > 0 ? '+' : Number(v.toFixed(d)) < 0 ? '−' : '±'}${Math.abs(v).toFixed(d)}`);
 export const percentText = (v) => (v == null ? '–' : `${Math.round(v * 100)}%`);
+/** 받침에 따라 조사 고르기. pair: ['은', '는']처럼 [받침 있음, 없음] */
+export const josa = (word, [a, b]) => {
+  const c = word.charCodeAt(word.length - 1);
+  return c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 ? a : b;
+};
 
 /**
  * 자료에 맞는 가로축. values를 모두 담고 양쪽에 pad(폭에 대한 비율)를 두며, 눈금이 6칸 안팎이 되게 간격을 고른다.
@@ -23,7 +28,7 @@ export function niceAxis(values, { pad = 0.08, zero = false, floor = -Infinity, 
   }
   const gap = (hi - lo) * pad;
   [lo, hi] = [lo - gap, hi + gap];
-  const step = [0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5].find((s) => (hi - lo) / s <= 7) ?? 10;
+  const step = [0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 20, 25].find((s) => (hi - lo) / s <= 7) ?? 50;
   const snap = (x) => Math.round(x * 1000) / 1000;
   const min = Math.max(floor, snap(Math.floor(lo / step + 1e-9) * step));
   const max = Math.min(ceil, snap(Math.ceil(hi / step - 1e-9) * step));
@@ -116,35 +121,115 @@ export function forest({ title, note = '', rows, left = '← 내림', right = '�
   });
 }
 
-export const LIKERT_LEVELS = ['전혀 그렇지 않다', '그렇지 않다', '보통이다', '그렇다', '매우 그렇다'];
 /**
- * 응답 분포(100% 누적 막대). groups: [{ label, rows: [{ label, shares: [5], counts: [5], agree }] , change }]
- * change: 긍정(4·5점) 비율의 변화(0~1 차이)
+ * 100% 누적 막대 줄. levels: [{ label, mark(범례 칸의 글자), tone: 1~5 }], groups: [{ label, pill(HTML), rows: [{ label, shares, counts, value, sub }] }]
+ * 칸이 넓으면 비율(%)을 칸 안에 쓴다. unit: 개수의 단위
  */
-export function likertBars({ title, note = '', groups }) {
-  const body = `<div class="likert">${groups.map((g) => `<div class="likert__group">
-      <div class="likert__head"><span class="likert__name">${escapeHtml(g.label)}</span><span class="dz-delta ${Math.round(g.change * 100) > 0 ? 'is-up' : Math.round(g.change * 100) < 0 ? 'is-down' : 'is-flat'}">긍정 ${signedNum(g.change * 100, 0)}%p</span></div>
+export function stackedBars({ title, note = '', levels, groups, unit = '개', extraHead = '', wide = false }) {
+  const body = `<div class="likert${wide ? ' likert--wide' : ''}">${groups.map((g) => `<div class="likert__group">
+      <div class="likert__head"><span class="likert__name">${escapeHtml(g.label)}</span>${g.pill ?? ''}</div>
       ${g.rows.map((r) => `<div class="likert__row">
         <span class="likert__when">${escapeHtml(r.label)}</span>
-        <div class="likert__bar">${r.shares.map((s, i) => {
-          if (!s) return '';
-          const tip = `${g.label} ${r.label}, ${i + 1}점(${LIKERT_LEVELS[i]}): ${percentText(s)} (${r.counts[i]}개)`;
-          return `<span class="likert__seg likert__seg--${i + 1}" style="flex-grow:${s}" ${tipAttrs(tip)}>${s >= 0.09 ? `<span aria-hidden="true">${Math.round(s * 100)}</span>` : ''}</span>`;
-        }).join('')}</div>
-        <span class="likert__agree"><b>${percentText(r.agree)}</b><span class="dz-sub">4·5점</span></span>
+        <div class="likert__bar">${r.shares.map((share, i) => {
+          if (!share) return '';
+          const tip = `${g.label} ${r.label}, ${levels[i].label}: ${percentText(share)} (${r.counts[i]}${unit})`;
+          return `<span class="likert__seg likert__seg--${levels[i].tone}" style="flex-grow:${share}" ${tipAttrs(tip)}>${share >= 0.09 ? `<span aria-hidden="true">${Math.round(share * 100)}</span>` : ''}</span>`;
+        }).join('') || '<span class="likert__empty">자료 없음</span>'}</div>
+        <span class="likert__agree"><b>${escapeHtml(r.value ?? '')}</b><span class="dz-sub">${escapeHtml(r.sub ?? '')}</span></span>
       </div>`).join('')}
     </div>`).join('')}</div>`;
   return figure({
     title,
     note,
-    legend: `<ul class="chart-legend" aria-label="범례">${LIKERT_LEVELS.map((t, i) => `<li><span class="likert-key likert__seg--${i + 1}" aria-hidden="true">${i + 1}</span>${escapeHtml(t)}</li>`).join('')}</ul>`,
+    legend: `<ul class="chart-legend" aria-label="범례">${levels.map((l) => `<li><span class="likert-key likert__seg--${l.tone}" aria-hidden="true">${escapeHtml(l.mark ?? '')}</span>${escapeHtml(l.label)}</li>`).join('')}</ul>`,
     body,
-    table: foldTable('표로 보기', dashTable(['', ...LIKERT_LEVELS.map((t, i) => `${i + 1} ${t}`), '4·5점'], groups.flatMap((g) => g.rows.map((r) => ({ head: `${g.label} ${r.label}`, cells: [...r.shares.map((s, i) => `${percentText(s)} (${r.counts[i]})`), percentText(r.agree)] }))), title)),
+    table: foldTable('표로 보기', dashTable(['', ...levels.map((l) => l.label), ...(extraHead ? [extraHead] : [])], groups.flatMap((g) => g.rows.map((r) => ({ head: `${g.label} ${r.label}`, cells: [...r.shares.map((share, i) => `${percentText(share)} (${r.counts[i]})`), ...(extraHead ? [escapeHtml(r.value ?? '')] : [])] }))), title)),
   });
 }
 
+export const LIKERT_LEVELS = ['전혀 그렇지 않다', '그렇지 않다', '보통이다', '그렇다', '매우 그렇다'];
+/** 응답 분포(5점 척도). groups: [{ label, rows: [{ label, shares: [5], counts: [5], agree }], change }] — change: 긍정(4·5점) 비율의 변화(0~1 차이) */
+export const likertBars = ({ title, note = '', groups }) => stackedBars({
+  title,
+  note,
+  levels: LIKERT_LEVELS.map((label, i) => ({ label, mark: String(i + 1), tone: i + 1 })),
+  extraHead: '4·5점',
+  groups: groups.map((g) => ({
+    label: g.label,
+    pill: `<span class="dz-delta ${Math.round(g.change * 100) > 0 ? 'is-up' : Math.round(g.change * 100) < 0 ? 'is-down' : 'is-flat'}">긍정 ${signedNum(g.change * 100, 0)}%p</span>`,
+    rows: g.rows.map((r) => ({ ...r, value: percentText(r.agree), sub: '4·5점' })),
+  })),
+});
+
+/** 차시 계열: 색은 앱의 다른 점수 그래프와 같고 모양도 다르게(빈 원, 마름모, 채운 원) */
+export const STAGE_KEYS = [
+  { key: 1, label: '1차시 나의 증명', short: '1차시', cls: 'mine' },
+  { key: 2, label: '2차시 AI의 증명', short: 'AI', cls: 'ai' },
+  { key: 3, label: '3차시 최종 증명', short: '최종', cls: 'final' },
+];
+/**
+ * 세 차시 비교: 행마다 차시별 줄 세 개에 점과 값을 놓고, 오른쪽에 3차시 − 1차시를 쓴다.
+ * rows: [{ label, sub, values: { 1, 2, 3 }, strong }]. 가로축은 값에 맞춰 좁힌다(low~high 안에서).
+ */
+export function stageDots({ title, note = '', rows, low = 0, high = 10, unit = '점', digits = 1, deltaUnit = '', delta = true }) {
+  const axis = niceAxis(rows.flatMap((r) => STAGE_KEYS.map((s) => r.values[s.key])), { pad: 0.12, floor: low, ceil: high, minSpan: (high - low) / 5 });
+  const at = placer(axis);
+  const zoom = axis.min > low || axis.max < high ? `차이가 잘 보이도록 가로축은 ${num(axis.min, axis.digits)}~${num(axis.max, axis.digits)}${unit} 구간만 확대했습니다(전체는 ${low}~${high}${unit}).` : '';
+  const text = (v) => (v == null ? '–' : `${v.toFixed(digits)}${unit === '%' ? '%' : ''}`);
+  const body = `<div class="stagedots${delta ? '' : ' stagedots--plain'}">${rows.map((r) => {
+    const diff = r.values[1] == null || r.values[3] == null ? null : r.values[3] - r.values[1];
+    const tip = `${r.label}: ${STAGE_KEYS.map((s) => `${s.label} ${text(r.values[s.key])}`).join(', ')}`;
+    return `<div class="stagedots__row${r.strong ? ' is-strong' : ''}">
+      <span class="dz-label">${escapeHtml(r.label)}${r.sub ? `<span class="dz-sub">${escapeHtml(r.sub)}</span>` : ''}</span>
+      <div class="stagedots__lanes" ${tipAttrs(tip)}>${STAGE_KEYS.map((s) => `<div class="stagedots__lane" aria-hidden="true">
+        <span class="stagedots__who">${s.short}</span>
+        <div class="stagedots__track">${grid(axis, at)}${r.values[s.key] == null ? '<span class="stagedots__none">자료 없음</span>' : `<span class="stagedots__stem" style="width:${at(r.values[s.key])}"></span><span class="dot dot--${s.cls}" style="left:${at(r.values[s.key])}"></span><span class="stagedots__value" style="left:${at(r.values[s.key])}">${text(r.values[s.key])}</span>`}</div>
+      </div>`).join('')}</div>
+      ${delta ? `<span class="stagedots__delta"><span class="dz-delta ${diff == null || Math.abs(diff) < 0.5 * 10 ** -digits ? 'is-flat' : diff > 0 ? 'is-up' : 'is-down'}">${diff == null ? '–' : `${signedNum(diff, digits)}${deltaUnit}`}</span><span class="dz-sub">최종 − 1차시</span></span>` : ''}
+    </div>`;
+  }).join('')}<div class="stagedots__row dz-axis" aria-hidden="true"><span></span><div class="stagedots__lane"><span class="stagedots__who"></span><div class="dz-axis__ticks">${axis.ticks.map((t) => `<span style="left:${at(t)}">${num(t, axis.digits)}</span>`).join('')}</div></div>${delta ? '<span></span>' : ''}</div></div>`;
+  return figure({
+    title,
+    note: [note, zoom].filter(Boolean).join(' '),
+    legend: `<ul class="chart-legend" aria-label="범례">${STAGE_KEYS.map((s) => `<li><span class="chart-key chart-key--${s.cls}" aria-hidden="true"></span>${s.label}</li>`).join('')}</ul>`,
+    body,
+    table: foldTable('표로 보기', dashTable(['', ...STAGE_KEYS.map((s) => s.label)], rows.map((r) => ({ head: r.label, cells: STAGE_KEYS.map((s) => text(r.values[s.key])) })), title)),
+  });
+}
+
+/**
+ * 비율 막대 비교(0~100%): rows: [{ label, sub, values: { 계열 key: { n, k } } }], series: [{ key, label, tone: 'a'|'b' }]
+ * 막대 끝에 "비율 (k/n)"을 쓴다. n이 0이면 "해당 없음"
+ */
+export function rateBars({ title, note = '', rows, series }) {
+  const text = (v) => (v.n ? `${Math.round((v.k / v.n) * 100)}% (${v.k}/${v.n})` : '해당 없음');
+  const body = `<div class="ratebars">${rows.map((r) => `<div class="ratebars__row${r.strong ? ' is-strong' : ''}">
+    <span class="dz-label">${escapeHtml(r.label)}${r.sub ? `<span class="dz-sub">${escapeHtml(r.sub)}</span>` : ''}</span>
+    <div class="ratebars__bars">${series.map((s) => {
+      const v = r.values[s.key];
+      const tip = `${r.label}, ${s.label}: ${text(v)}`;
+      return `<div class="ratebars__line"><div class="ratebars__track" ${tipAttrs(tip)}>${v.k ? `<span class="ratebars__bar ratebars__bar--${s.tone}" style="width:${(v.k / v.n) * 100}%" aria-hidden="true"></span>` : ''}</div><span class="ratebars__value${v.n ? '' : ' is-none'}">${text(v)}</span></div>`;
+    }).join('')}</div>
+  </div>`).join('')}</div>`;
+  return figure({
+    title,
+    note,
+    legend: series.length < 2 ? '' : `<ul class="chart-legend" aria-label="범례">${series.map((s) => `<li><span class="ratebars__key ratebars__bar--${s.tone}" aria-hidden="true"></span>${escapeHtml(s.label)}</li>`).join('')}</ul>`,
+    body,
+    table: foldTable('표로 보기', dashTable(['', ...series.map((s) => s.label)], rows.map((r) => ({ head: r.label, cells: series.map((s) => text(r.values[s.key])) })), title)),
+  });
+}
+
+/** 색 칸 표(달성률): rows: [{ label, cells: [{ before, after, n }] }], 값은 0~100. 칸마다 숫자를 함께 쓴다 */
+export function heatTable({ head, rows, label }) {
+  const tone = (v) => (v == null ? 0 : v < 50 ? 1 : v < 70 ? 2 : v < 85 ? 4 : 5);
+  const chip = (v) => `<span class="heat__chip likert__seg--${tone(v) || 3}">${v == null ? '–' : `${Math.round(v)}%`}</span>`;
+  return `<ul class="chart-legend heat__legend" aria-label="색의 뜻">${[[1, '50% 미만'], [2, '50~69%'], [4, '70~84%'], [5, '85% 이상']].map(([t, text]) => `<li><span class="likert-key likert__seg--${t}" aria-hidden="true"></span>${text}</li>`).join('')}</ul>
+  ${dashTable(head, rows.map((r) => ({ head: r.label, cells: r.cells.map((c) => `<span class="heat__pair">${chip(c.before)}<span aria-hidden="true">→</span><span class="visually-hidden">에서</span>${chip(c.after)}</span>`) })), label)}`;
+}
+
 /** 사전(가로) × 사후(세로) 점그림. 대각선 위의 점은 오른 학생. points: [{ x, y, label }] */
-export function pairPlot({ title, note = '', points, low = 1, high = 5 }) {
+export function pairPlot({ title, note = '', points, low = 1, high = 5, xName = '사전', yName = '사후', measure = '평균' }) {
   const lowest = Math.min(...points.flatMap((p) => [p.x, p.y]));
   const min = Math.max(low, Math.floor(lowest * 2 - 0.2) / 2);
   const ticks = [];
@@ -157,26 +242,26 @@ export function pairPlot({ title, note = '', points, low = 1, high = 5 }) {
     return m;
   }, new Map()).values()];
   const body = `<div class="pairplot">
-    <span class="pairplot__ylabel">세로: 사후 평균</span>
+    <span class="pairplot__ylabel">세로: ${escapeHtml(yName)} ${escapeHtml(measure)}</span>
     <div class="pairplot__plot">
       ${ticks.map((t) => `<span class="pairplot__h" style="bottom:${at(t)}" aria-hidden="true"><span>${t}</span></span><span class="pairplot__v" style="left:${at(t)}" aria-hidden="true"><span>${t}</span></span>`).join('')}
       <svg class="pairplot__diag" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="100" x2="100" y2="0" vector-effect="non-scaling-stroke"></line></svg>
       <span class="pairplot__zone is-up" aria-hidden="true">↑ 오른 학생</span><span class="pairplot__zone is-down" aria-hidden="true">내린 학생 ↓</span>
       ${spots.map((g) => {
         const p = g[0];
-        const tip = `사전 ${num(p.x)}, 사후 ${num(p.y)}: ${g.map((x) => x.label).join(', ')}`;
+        const tip = `${xName} ${num(p.x)}, ${yName} ${num(p.y)}: ${g.map((x) => x.label).join(', ')}`;
         const cls = p.y - p.x > 1e-9 ? 'is-up' : p.x - p.y > 1e-9 ? 'is-down' : 'is-same';
         return `<span class="pairplot__dot ${cls}${g.length > 1 ? ' is-many' : ''}" style="left:${at(p.x)};bottom:${at(p.y)}" ${tipAttrs(tip)}>${g.length > 1 ? `<span aria-hidden="true">${g.length}</span>` : ''}</span>`;
       }).join('')}
     </div>
-    <span class="pairplot__xlabel">가로: 사전 평균</span>
+    <span class="pairplot__xlabel">가로: ${escapeHtml(xName)} ${escapeHtml(measure)}</span>
   </div>`;
   return figure({
     title,
     note,
     legend: keys([['pair-key is-up', '오름'], ['pair-key is-same', '같음'], ['pair-key is-down', '내림']]),
     body,
-    table: foldTable('표로 보기', dashTable(['', '사전', '사후', '변화'], points.map((p) => ({ head: p.label, cells: [num(p.x), num(p.y), signedNum(p.y - p.x)] })), title)),
+    table: foldTable('표로 보기', dashTable(['', xName, yName, '변화'], points.map((p) => ({ head: p.label, cells: [num(p.x), num(p.y), signedNum(p.y - p.x)] })), title)),
   });
 }
 
