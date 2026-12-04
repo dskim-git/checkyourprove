@@ -19,9 +19,9 @@ export const legend = (series = STAGE_SERIES) => `<ul class="chart-legend" aria-
 /**
  * 점그래프: 행마다 계열 값을 한 축(0~max) 위의 점으로 놓고, 가장 낮은 값과 높은 값 사이를 가는 선으로 잇는다.
  * rows: [{ label, values: { [계열 key]: number|null } }]
- * digits: 소수 자릿수, wide: 긴 이름(설문 문항), missing: 값이 없는 까닭
+ * digits: 소수 자릿수, missing: 값이 없는 까닭
  */
-export function dotPlot({ title, rows, max, min = 0, unit = '점', series = STAGE_SERIES, ticks = null, note = '', digits = 1, wide = false, missing: missingText = '채점 전' }) {
+export function dotPlot({ title, rows, max, min = 0, unit = '점', series = STAGE_SERIES, ticks = null, note = '', digits = 1, missing: missingText = '채점 전' }) {
   const at = (v) => pct(v - min, max - min);
   const tickList = ticks ?? Array.from({ length: max + 1 }, (_, i) => i).filter((i) => max <= 10 || i % 2 === 0);
   const body = rows.map((row) => {
@@ -52,38 +52,8 @@ export function dotPlot({ title, rows, max, min = 0, unit = '점', series = STAG
   return `<figure class="chart">
     <figcaption class="chart__head"><span class="chart__title">${escapeHtml(title)}</span>${legend(series)}</figcaption>
     ${note ? `<p class="meta">${escapeHtml(note)}</p>` : ''}
-    <div class="dotplot${wide ? ' dotplot--wide' : ''}">${body}${axis}</div>
+    <div class="dotplot">${body}${axis}</div>
     ${table}
-  </figure>`;
-}
-
-/**
- * 구간 그래프(한 계열): 행마다 값(점)과 신뢰구간(선)을 한 축에 놓고 0에 기준선을 긋는다.
- * rows: [{ label, value, lo, hi }], 축은 min~max를 0.5씩 나눈다.
- */
-export function intervalPlot({ title, rows, min, max, note = '', digits = 2 }) {
-  const at = (v) => pct(v - min, max - min);
-  const signed = (v) => `${v > 0 ? '+' : ''}${v.toFixed(digits)}`;
-  const ticks = Array.from({ length: Math.round((max - min) * 2) + 1 }, (_, i) => min + i / 2);
-  const body = rows.map((r) => {
-    const tip = `${r.label}: ${signed(r.value)}, 95% 신뢰구간 ${signed(r.lo)} ~ ${signed(r.hi)}`;
-    return `<div class="dotplot__row">
-      <span class="dotplot__label">${escapeHtml(r.label)}<span class="dotplot__missing num">${signed(r.value)}</span></span>
-      <div class="dotplot__track">
-        ${ticks.map((t) => `<span class="${t === 0 ? 'interval__zero' : 'dotplot__grid'}" style="left:${at(t)}" aria-hidden="true"></span>`).join('')}
-        <span class="interval__line" style="left:${at(r.lo)};width:calc(${at(r.hi)} - ${at(r.lo)})" aria-hidden="true"></span>
-        <span class="dot dot--interval" style="left:${at(r.value)}" tabindex="0" role="img" aria-label="${escapeHtml(tip)}" data-tip="${escapeHtml(tip)}"></span>
-      </div>
-    </div>`;
-  }).join('');
-  return `<figure class="chart">
-    <figcaption class="chart__head"><span class="chart__title">${escapeHtml(title)}</span></figcaption>
-    ${note ? `<p class="meta">${escapeHtml(note)}</p>` : ''}
-    <div class="dotplot">${body}<div class="dotplot__row dotplot__row--axis" aria-hidden="true"><span></span><div class="dotplot__axis">${ticks.map((t) => `<span style="left:${at(t)}">${t}</span>`).join('')}</div></div></div>
-    <details class="chart-table"><summary>표로 보기</summary><div class="table-wrap"><table class="data-table data-table--compact">
-      <thead><tr><th scope="col"></th><th scope="col">값</th><th scope="col">95% 신뢰구간</th></tr></thead>
-      <tbody>${rows.map((r) => `<tr><th scope="row">${escapeHtml(r.label)}</th><td class="num">${signed(r.value)}</td><td class="num">${signed(r.lo)} ~ ${signed(r.hi)}</td></tr>`).join('')}</tbody>
-    </table></div></details>
   </figure>`;
 }
 

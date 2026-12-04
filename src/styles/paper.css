@@ -118,19 +118,6 @@ body[data-view='wide'] .paper-desk .grade-read { position: static; top: auto; ma
 .paper-facts dt { color: var(--color-muted); font-size: var(--text-sm); }
 .paper-facts dd { margin: 0; }
 
-/* 구간 그래프: 평균(점)과 신뢰구간(선), 0 기준선 */
-.interval__zero { position: absolute; top: 0; bottom: 0; width: 2px; translate: -1px 0; background: var(--color-ink-2); }
-.interval__line { position: absolute; top: 50%; height: 2px; translate: 0 -1px; background: var(--color-chart-ai); }
-.interval__line::before, .interval__line::after { content: ''; position: absolute; top: -5px; width: 2px; height: 12px; background: var(--color-chart-ai); }
-.interval__line::before { left: 0; }
-.interval__line::after { right: 0; }
-.dot--interval { border-radius: var(--radius-pill); background: var(--color-chart-ai); box-shadow: 0 0 0 2px var(--color-card); }
-.dotplot--wide .dotplot__row { grid-template-columns: minmax(7rem, 22rem) minmax(0, 1fr); }
-@media (max-width: 40rem) {
-  .dotplot--wide .dotplot__row { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .dotplot--wide .dotplot__row--axis > :first-child { display: none; }
-}
-
 /* 블라인드 채점, AI 대화, 설계 근거 */
 .paper-proof { margin: 0; padding: var(--space-sm); border-radius: var(--radius-input); background: var(--color-paper-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .paper-tabs { display: flex; flex-wrap: wrap; gap: var(--space-2xs); }

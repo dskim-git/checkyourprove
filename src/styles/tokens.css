@@ -36,6 +36,9 @@
 
   /* 분석 차트: 1단계 나 / 2단계 AI / 4단계 최종 (dataviz 검사 통과, 적록 색각 경계 구간이라 모양도 다르게 쓴다) */
   --color-chart-mine: oklch(60% 0.13 58); --color-chart-ai: var(--color-accent-2); --color-chart-final: var(--color-mint-deep);
+  /* 5점 척도 응답 분포(1~5): 낮은 쪽 따뜻한 색, 보통은 회색, 높은 쪽 파란색. 칸 안 숫자 색을 함께 정한다 */
+  --color-likert-1: oklch(52% 0.15 38); --color-likert-2: oklch(76% 0.11 55); --color-likert-3: oklch(88% 0.012 95); --color-likert-4: oklch(76% 0.09 250); --color-likert-5: oklch(46% 0.15 255);
+  --color-likert-ink-strong: oklch(99% 0.006 95); --color-likert-ink-soft: oklch(20% 0.014 255);
 
   /* 증명법 배지 등급(2026-11-29): 재질 색. fill 몸체, rim 테두리, ink 상징, shine 안쪽 띠. 0은 아직 받지 않음 */
   --tier-0-fill: var(--color-paper-2); --tier-0-rim: var(--color-rule); --tier-0-ink: var(--color-muted);
@@ -91,6 +94,8 @@ html[data-theme='dark'] {
   --color-panel: oklch(34% 0.05 258); --color-panel-edge: oklch(14% 0.02 258);
   --color-shade: oklch(8% 0.012 258);
   --color-chart-mine: oklch(66% 0.13 58); --color-chart-ai: oklch(62% 0.15 252); --color-chart-final: oklch(65% 0.14 155);
+  --color-likert-1: oklch(74% 0.14 42); --color-likert-2: oklch(49% 0.095 48); --color-likert-3: oklch(37% 0.008 258); --color-likert-4: oklch(53.5% 0.125 252); --color-likert-5: oklch(80% 0.105 248);
+  --color-likert-ink-strong: oklch(18% 0.014 255); --color-likert-ink-soft: oklch(97% 0.012 95);
   --shadow-card: 0 1px 2px oklch(8% 0.012 258 / 0.3), 0 12px 28px -14px oklch(8% 0.012 258 / 0.7);
   --shadow-paper: drop-shadow(0 0 0.6px oklch(8% 0.012 258 / 0.6)) drop-shadow(6px 14px 16px oklch(8% 0.012 258 / 0.35));
   --shadow-bar: 0 -10px 24px -18px oklch(8% 0.012 258 / 0.8);

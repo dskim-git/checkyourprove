@@ -112,6 +112,7 @@ export const chatReview = (code) => tables.chatReviews.get(code) ?? {};
 /** 이 말이 다룬 명제들: 고친 값이 있으면 그것 */
 export const chatProps = (code, i) => chatReview(code).props?.[i] ?? chats.get(code)?.messages[i]?.props ?? [];
 export const paperSurvey = (code) => surveys.get(code) ?? null;
+export const paperSurveys = () => [...surveys.values()];
 export const paperCodes = () => [...new Set([...items.values()].map((i) => i.code))].sort();
 export const paperInterview = (code) => tables.interviews.get(code) ?? null;
 export const recordingRow = (id) => tables.recordings.get(id) ?? null;

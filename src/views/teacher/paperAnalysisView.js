@@ -1,5 +1,6 @@
 // 관리자 > 수기 연구 > 연구 분석 (#/admin/paper/analysis/메뉴)
 // 주제별 메뉴(2026-12-02 사용자 요청): 한눈에 보기, 사전·사후 설문, 증명 점수, 반영 비율과 자기 진단, 확신·증명법·체크, 서술 답, 채점 품질.
+// 사전·사후 설문 탭과 한눈에 보기의 설문 칸은 paperSurveyView.js(대시보드 부품은 ui/dashboard.js). 다른 탭을 고치면 한눈에 보기의 그 칸도 함께 고친다(2026-12-04 사용자 요청).
 // 설문은 미리 계산한 통계(학생별 응답을 묶은 것), 점수는 선생님이 채점을 끝낸 것만 쓴다.
 // 서술 답은 AI가 비슷한 뜻끼리 묶고 관리자가 고친다(services/paperOpen.js). 낱말 빈도는 워드클라우드로 본다.
 // 고른 메뉴 밖의 조건(반, 점수 출처, 확인한 답만, 명제, 질문)은 메뉴를 옮겨도 이 탭에 남는다.
@@ -8,12 +9,14 @@ import { PAPER_METHODS, PAPER_OPEN, PAPER_SOURCES, PAPER_STAGES, paperProblem } 
 import { RUBRIC_TOTAL } from '../../data/rubric.js';
 import { aiAgreement, answerSummary, checklistMatch, raterPairs, ratioImprove, readingSummary, scoreSummary, toCsv } from '../../services/paperAnalysis.js';
 import { addGroup, groupOf, groupOpenAnswers, moveAnswer, openQuestion, openSummary, removeGroup, renameGroup } from '../../services/paperOpen.js';
-import { flushPaper, isConfirmed, isGraded, paperItems, paperSaveState, paperStats, scoresFrom } from '../../state/paperStore.js';
-import { barList, bindChartTips, columns, dotPlot, intervalPlot, scatter, statTiles, wordCloud } from '../../ui/charts.js';
+import { flushPaper, isConfirmed, isGraded, paperItems, paperSaveState, paperStats, paperSurveys, scoresFrom } from '../../state/paperStore.js';
+import { barList, bindChartTips, columns, dotPlot, scatter, statTiles, wordCloud } from '../../ui/charts.js';
 import { notice } from '../../ui/components.js';
+import { handleJump } from '../../ui/dashboard.js';
 import { escapeHtml } from '../../ui/dom.js';
 import { statementHtml } from '../../ui/mathText.js';
 import { downloadCsv, paperChrome, reviewHref, SAVE_TEXT, withPaper } from './paperParts.js';
+import { surveyCsv, surveyOverviewCard, surveySection } from './paperSurveyView.js';
 
 const fmt = (v, d = 1) => (v == null ? '–' : Number(v).toFixed(d));
 const signed = (v, d = 1) => (v == null ? '–' : `${v > 0 ? '+' : ''}${Number(v).toFixed(d)}`);
@@ -23,10 +26,6 @@ const SERIES = [
   { key: 1, label: '1차시 나의 증명', short: '나', cls: 'mine' },
   { key: 2, label: '2차시 AI의 증명', short: 'AI', cls: 'ai' },
   { key: 3, label: '3차시 최종 증명', short: '최종', cls: 'final' },
-];
-const SURVEY_SERIES = [
-  { key: 'pre', label: '사전', short: '사전', cls: 'mine' },
-  { key: 'post', label: '사후', short: '사후', cls: 'final' },
 ];
 const table = (head, rows, label) => `<div class="table-wrap" role="region" aria-label="${escapeHtml(label)}" tabindex="0"><table class="data-table data-table--compact">
   <thead><tr>${head.map((h) => `<th scope="col">${escapeHtml(h)}</th>`).join('')}</tr></thead>
@@ -39,7 +38,7 @@ const propStatement = (prop) => (prop === 'all' ? '' : `<p class="proposition__s
 /** 메뉴: lead는 메뉴 맨 위에 쓰는 "여기서 보는 것" */
 const MENU = [
   { id: 'overview', label: '한눈에 보기', lead: '주제마다 핵심 수치만 모았습니다. 자세한 그래프와 표는 각 메뉴에서 봅니다.' },
-  { id: 'survey', label: '사전·사후 설문', lead: 'AI 리터러시 설문(20문항, 5점 척도)의 사전·사후 평균과 변화, 95% 신뢰구간을 봅니다.' },
+  { id: 'survey', label: '사전·사후 설문', lead: 'AI 리터러시 설문(20문항, 5점 척도)이 사전에서 사후로 어떻게 달라졌는지 봅니다. 위에서부터 핵심 결과, 질문별 그래프와 표, 용어 설명 순서입니다.' },
   { id: 'score', label: '증명 점수', lead: '1~3차시를 모두 채점한 학생·명제의 점수를 차시, 명제, 채점 기준별로 비교합니다.' },
   { id: 'reflect', label: '반영 비율과 자기 진단', lead: '3차시에 표시한 나의 답변 비율과 점수 향상, 학생이 체크한 보완할 점과 채점 결과를 비교합니다.' },
   { id: 'answers', label: '확신·증명법·체크', lead: '학생이 활동지에 표시한 확신 정도, 보완할 점 체크, 반영 비율 분포, 체크한 증명 방법을 봅니다.' },
@@ -49,43 +48,6 @@ const MENU = [
 export const analysisHref = (tab) => `#/admin/paper/analysis${tab && tab !== 'overview' ? `/${tab}` : ''}`;
 
 const menuNav = (tab) => `<nav class="an-menu" aria-label="연구 분석 메뉴"><ul>${MENU.map((m) => `<li><a href="${analysisHref(m.id)}"${m.id === tab ? ' class="is-on" aria-current="page"' : ''}>${escapeHtml(m.label)}</a></li>`).join('')}</ul></nav>`;
-
-/** 사전·사후 설문 */
-function surveySection(survey, setId) {
-  if (!survey?.sets?.length) return '<section class="panel"><h2 class="section-title">사전·사후 설문</h2><p class="empty-text">설문 통계가 아직 없습니다.</p></section>';
-  const set = survey.sets.find((s) => s.id === setId) ?? survey.sets[0];
-  const [all, ...factors] = set.factors;
-  const head = ['', '학생 수', '사전 평균 (표준편차)', '사후 평균 (표준편차)', '변화', '95% 신뢰구간', '효과크기 dz', '오름/같음/내림', '신뢰도 α 사전 / 사후'];
-  const row = (f) => [f.name, String(f.n), `${fmt(f.pre, 2)} (${fmt(f.preSd, 2)})`, `${fmt(f.post, 2)} (${fmt(f.postSd, 2)})`, signed(f.diff, 2), `${signed(f.lo, 2)} ~ ${signed(f.hi, 2)}`, fmt(f.dz, 2), `${f.up}/${f.same}/${f.down}`, f.aPre == null ? '–' : `${fmt(f.aPre, 2)} / ${fmt(f.aPost, 2)}`];
-  // 점이 겹치지 않게 값이 있는 구간만 보여 준다(막대가 아니라 점이라 0부터 시작하지 않아도 된다)
-  const from = (list) => Math.max(1, Math.min(3, Math.floor(Math.min(...list.flatMap((f) => [f.pre, f.post])))));
-  const axis = (list) => ({ min: from(list), max: 5, ticks: [1, 2, 3, 4, 5].filter((t) => t >= from(list)), note: from(list) > 1 ? `차이가 잘 보이도록 가로축을 ${from(list)}점부터 그렸습니다.` : '' });
-  const ends = set.factors.flatMap((f) => [f.lo, f.hi]);
-  const lo = Math.min(-0.5, Math.floor(Math.min(...ends) * 2) / 2);
-  const hi = Math.max(1, Math.ceil(Math.max(...ends) * 2) / 2);
-  return `<section class="panel" aria-labelledby="pa-survey">
-    <h2 id="pa-survey" class="section-title">사전·사후 설문 (AI 리터러시 20문항, 5점 척도)</h2>
-    <div class="field field--inline"><label class="field__label" for="pa-set">분석할 학생</label>
-      <select class="field__select" id="pa-set" name="surveySet">${survey.sets.map((s) => `<option value="${escapeHtml(s.id)}"${s.id === set.id ? ' selected' : ''}>${escapeHtml(s.label)} (${s.n}명)</option>`).join('')}</select></div>
-    ${statTiles([
-      { label: '사전과 사후를 모두 낸 학생', value: `${set.n}명` },
-      { label: '전체 평균', value: `${fmt(all.pre, 2)} → ${fmt(all.post, 2)}`, sub: '5점 만점' },
-      { label: '평균 변화', value: signed(all.diff, 2), sub: `95% 신뢰구간 ${signed(all.lo, 2)} ~ ${signed(all.hi, 2)}` },
-      { label: '효과크기 dz', value: fmt(all.dz, 2), sub: `오름 ${all.up}, 같음 ${all.same}, 내림 ${all.down}명` },
-    ])}
-    <div class="an-charts">
-      ${dotPlot({ title: '하위요인별 사전·사후 평균', rows: factors.map((f) => ({ label: f.name, values: { pre: f.pre, post: f.post } })), ...axis(factors), series: SURVEY_SERIES, digits: 2 })}
-      ${intervalPlot({ title: '하위요인별 변화와 95% 신뢰구간', note: '점은 평균 변화(사후 − 사전), 선은 95% 신뢰구간입니다. 선이 0에 닿거나 0을 지나면 변화가 있다고 말하기 어렵습니다.', rows: set.factors.map((f) => ({ label: f.name, value: f.diff, lo: f.lo, hi: f.hi })), min: lo, max: hi })}
-    </div>
-    ${table(head, set.factors.map(row), '하위요인별 설문 결과')}
-    <details class="disclosure"><summary>문항별 결과 (20문항)</summary>
-      ${dotPlot({ title: '문항별 사전·사후 평균', rows: set.items.map((f) => ({ label: f.name, values: { pre: f.pre, post: f.post } })), ...axis(set.items), series: SURVEY_SERIES, digits: 2, wide: true })}
-      ${table(head.slice(0, -1), set.items.map((f) => row(f).slice(0, -1)), '문항별 설문 결과')}
-    </details>
-    ${notice('eye', '결과를 읽을 때 주의할 점', '비교 집단이 없어 이 변화가 수업이나 AI 때문이라고 단정할 수 없습니다. 유의성 검정은 하지 않았고, 여러 요인과 문항을 함께 비교한 것도 보정하지 않았습니다. 학생이 스스로 평가한 답이며 증명 능력을 잰 것이 아닙니다.')}
-    <p class="meta">사전이나 사후에 20문항을 모두 같은 답으로 고른 학생이 ${survey.flat}명 있습니다(전체 기준). 같은 답이 많으면 α가 높게 나올 수 있고, α가 높다고 네 요인으로 나뉜다는 뜻은 아닙니다. 사전 설문을 두 번 낸 학생은 나중 응답을 썼고, 이 학생을 뺀 결과도 따로 볼 수 있습니다. 신뢰구간은 학생을 10,000번 다시 뽑아 구했습니다(부트스트랩).</p>
-  </section>`;
-}
 
 /** 증명 점수: 세 차시를 모두 채점한 것만 비교 */
 function scoreSection(items, source, prop = 'all') {
@@ -315,10 +277,6 @@ function overview(items, answers, view, usable) {
       ${statTiles(tiles)}
       ${line ? `<p class="meta">${line}</p>` : ''}
     </article>`;
-  const survey = paperStats('survey');
-  const set = survey?.sets?.find((x) => x.id === 'all') ?? survey?.sets?.[0];
-  const all = set?.factors?.[0];
-  const top = set ? [...set.factors.slice(1)].sort((a, b) => b.diff - a.diff)[0] : null;
   const s = scoreSummary(items, view.source);
   const r = ratioImprove(items, view.source, usable);
   const c = checklistMatch(items, view.source, usable);
@@ -334,10 +292,7 @@ function overview(items, answers, view, usable) {
   const pair = raterPairs(items).pairs[0];
   const opens = PAPER_OPEN.map((q) => openSummary(answers, q.id));
   return `<div class="an-overview">
-    ${card('survey', set ? [
-      { label: '사전과 사후를 모두 낸 학생', value: `${set.n}명` },
-      { label: '전체 평균 (5점 만점)', value: `${fmt(all.pre, 2)} → ${fmt(all.post, 2)}`, sub: `변화 ${signed(all.diff, 2)}, 95% 신뢰구간 ${signed(all.lo, 2)} ~ ${signed(all.hi, 2)}` },
-    ] : [{ label: '설문 통계', value: '없음' }], top ? `가장 많이 오른 하위요인은 ${escapeHtml(top.name)}(${signed(top.diff, 2)})입니다. 전체 학생 기준입니다.` : '')}
+    ${surveyOverviewCard(paperStats('survey'), paperSurveys(), analysisHref('survey'))}
     ${card('score', s.triples ? [
       { label: '세 차시를 모두 채점함', value: `${s.students}명`, sub: `학생별 명제 ${s.triples}개` },
       { label: `평균 점수 (${RUBRIC_TOTAL}점 만점)`, value: `${fmt(s.overall[1])} → ${fmt(s.overall[2])} → ${fmt(s.overall[3])}`, sub: '나 → AI → 최종' },
@@ -384,6 +339,9 @@ const filterBar = (view, items, withProp = false) => {
 const view = { klass: 'all', confirmed: false, source: 'r1', surveySet: 'all', methodProp: 1, openQ: PAPER_OPEN[0].id, openProp: 'all', openEdit: false, prop: 'all' };
 const run = { step: null, error: '' };
 
+/** 다시 그릴 때 펼쳐 둔 칸을 알아보는 이름(그래프마다 있는 "표로 보기"를 서로 구별한다) */
+const foldKey = (d) => `${d.closest('figure, section')?.querySelector('.chart__title, h2')?.textContent ?? ''}|${d.querySelector('summary')?.textContent}`;
+
 export function renderPaperAnalysis(root, [tabId] = []) {
   const tab = MENU.some((m) => m.id === tabId) ? tabId : 'overview';
   return withPaper(root, '수기 연구', () => {
@@ -395,25 +353,25 @@ export function renderPaperAnalysis(root, [tabId] = []) {
       const usable = (id) => !view.confirmed || isConfirmed(id);
       // 증명 점수, 반영 비율과 자기 진단: 명제 하나만 볼 수 있다(2026-12-02 사용자 요청)
       const onProp = view.prop === 'all' ? items : items.filter((i) => i.prop === view.prop);
-      const open = [...root.querySelectorAll('details[open]')].map((d) => d.querySelector('summary')?.textContent);
+      const open = [...root.querySelectorAll('details[open]')].map(foldKey);
       const menu = MENU.find((m) => m.id === tab);
       const body = {
         overview: () => overview(items, answers, view, usable),
-        survey: () => surveySection(paperStats('survey'), view.surveySet),
+        survey: () => surveySection(paperStats('survey'), paperSurveys(), view.surveySet),
         score: () => scoreSection(onProp, view.source, view.prop),
         reflect: () => `${ratioSection(onProp, view.source, usable, view.confirmed, view.prop)}${checkSection(onProp, view.source, usable, view.confirmed, view.prop)}`,
         answers: () => answersSection(answers, view.confirmed, view.methodProp),
         open: () => openSection(answers, view, run),
         quality: () => `${raterSection(items)}${qualitySection(items)}`,
       }[tab]();
-      root.innerHTML = `<div class="page page--teacher page--analysis page--paper">
+      root.innerHTML = `<div class="page page--teacher page--analysis page--paper page--dash">
         ${paperChrome('analysis', '종이 활동지와 사전·사후 설문의 결과를 주제별로 봅니다. 관리자만 볼 수 있습니다.')}
         ${menuNav(tab)}
         <p class="an-lead">${escapeHtml(menu.lead)}</p>
         ${tab === 'survey' ? '' : filterBar(view, items, tab === 'score' || tab === 'reflect')}
         ${body}
       </div>`;
-      root.querySelectorAll('details').forEach((d) => { if (open.includes(d.querySelector('summary')?.textContent)) d.open = true; });
+      root.querySelectorAll('details').forEach((d) => { if (open.includes(foldKey(d))) d.open = true; });
       if (focusName) root.querySelector(`[name="${focusName}"], [data-action="${focusName}"]`)?.focus({ preventScroll: true });
     };
     // 다시 그려도 스크롤 위치와 초점을 지킨다(묶음 이름 칸을 벗어나 다음 칸으로 간 경우 등)
@@ -464,9 +422,10 @@ export function renderPaperAnalysis(root, [tabId] = []) {
       if (!(t.name in view)) return;
       view[t.name] = t.type === 'checkbox' ? t.checked : t.name === 'methodProp' || ((t.name === 'openProp' || t.name === 'prop') && t.value !== 'all') ? Number(t.value) : t.value;
       if (t.name === 'openQ') run.error = '';
-      keep(t.name);
+      keep(t.type === 'radio' ? null : t.name); // 라디오는 이름이 같으므로 id로 초점을 되찾는다
     };
     const onClick = (event) => {
+      if (handleJump(root, event)) return;
       const b = event.target.closest('[data-action]');
       if (!b) return;
       const action = b.dataset.action;
@@ -480,6 +439,8 @@ export function renderPaperAnalysis(root, [tabId] = []) {
       } else if (action === 'group-remove') {
         removeGroup(view.openQ, b.dataset.group);
         keep();
+      } else if (action === 'survey-csv') {
+        downloadCsv(surveyCsv(paperStats('survey'), paperSurveys()), '수기연구-설문-결과표.csv');
       } else if (action === 'open-csv') {
         const q = openQuestion(view.openQ);
         const s = openSummary(paperItems(), q.id);
