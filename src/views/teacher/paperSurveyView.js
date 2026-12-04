@@ -184,9 +184,11 @@ function studentCard(b) {
 function robustCard(survey, surveys, b) {
   const sets = survey.sets.map((s) => build(survey, surveys, s.id));
   const clear = sets.filter((x) => x.all.lo > 0).length;
+  const shaky = sets.filter((x) => x.all.lo > 0 && x.all.v.id !== 'clear');
+  const note = shaky.length ? ` 다만 ${shaky.map((x) => `"${x.set.label}"(${x.set.n}명)`).join(', ')}만 보면 검정의 p가 .05 이상이라 근거가 약합니다.` : '';
   const answer = clear === sets.length
-    ? `학생을 고르는 ${sets.length}가지 방식 모두에서 전체 평균 변화의 95% 신뢰구간이 0보다 큽니다. 전체 평균이 올랐다는 결과는 학생 고르기에 크게 흔들리지 않습니다.`
-    : `학생을 고르는 ${sets.length}가지 방식 중 ${clear}가지에서 전체 평균 변화의 95% 신뢰구간이 0보다 큽니다. 고르는 방식에 따라 결론이 달라질 수 있습니다.`;
+    ? `학생을 고르는 ${sets.length}가지 방식 모두에서 전체 평균 변화의 95% 신뢰구간이 0보다 큽니다.${note || ' 전체 평균이 올랐다는 결과는 학생 고르기에 크게 흔들리지 않습니다.'}`
+    : `학생을 고르는 ${sets.length}가지 방식 중 ${clear}가지에서 전체 평균 변화의 95% 신뢰구간이 0보다 큽니다. 고르는 방식에 따라 결론이 달라질 수 있습니다.${note}`;
   const names = ['전체 20문항', ...b.factors.map((f) => f.name)];
   const cross = names.map((name, i) => ({
     head: name,
