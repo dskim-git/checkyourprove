@@ -8,20 +8,20 @@
 import { PAPER_OPEN, PAPER_SOURCES } from '../../data/paperStudy.js';
 import { aiAgreement, raterPairs, readingSummary, toCsv } from '../../services/paperAnalysis.js';
 import { addGroup, groupOf, groupOpenAnswers, moveAnswer, openQuestion, openSummary, removeGroup, renameGroup } from '../../services/paperOpen.js';
-import { flushPaper, isConfirmed, isGraded, paperItems, paperSaveState, paperStats, paperSurveys } from '../../state/paperStore.js';
-import { barList, bindChartTips, statTiles, wordCloud } from '../../ui/charts.js';
-import { notice } from '../../ui/components.js';
+import { flushPaper, isConfirmed, isGraded, paperItems, paperStats, paperSurveys } from '../../state/paperStore.js';
+import { barList, bindChartTips, statTiles } from '../../ui/charts.js';
 import { handleJump } from '../../ui/dashboard.js';
 import { escapeHtml } from '../../ui/dom.js';
-import { downloadCsv, paperChrome, reviewHref, SAVE_TEXT, withPaper } from './paperParts.js';
+import { downloadCsv, paperChrome, withPaper } from './paperParts.js';
 import { scoreCsv, scoreOverviewCard, scoreSection, scoreStudentsCsv } from './paperScoreView.js';
 import { answerCsv, answerOverviewCard, answerSection, answerUnitsCsv } from './paperAnswerView.js';
+import { chatCsv, chatOverviewCard, chatSection, chatStudentsCsv } from './paperChatDashView.js';
+import { openOverviewCard, openSection } from './paperOpenView.js';
 import { reflectCsv, reflectOverviewCard, reflectSection, reflectStudentsCsv } from './paperReflectView.js';
 import { surveyCsv, surveyOverviewCard, surveySection } from './paperSurveyView.js';
 
 const fmt = (v, d = 1) => (v == null ? '–' : Number(v).toFixed(d));
 const signed = (v, d = 1) => (v == null ? '–' : `${v > 0 ? '+' : ''}${Number(v).toFixed(d)}`);
-const share = (n, d) => (d ? `${Math.round((n / d) * 100)}%` : '–');
 const table = (head, rows, label) => `<div class="table-wrap" role="region" aria-label="${escapeHtml(label)}" tabindex="0"><table class="data-table data-table--compact">
   <thead><tr>${head.map((h) => `<th scope="col">${escapeHtml(h)}</th>`).join('')}</tr></thead>
   <tbody>${rows.map(([first, ...rest]) => `<tr><th scope="row">${escapeHtml(first)}</th>${rest.map((c) => `<td class="num">${escapeHtml(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
@@ -33,7 +33,8 @@ const MENU = [
   { id: 'score', label: '증명 점수', lead: '1차시 나의 증명, 2차시 AI의 증명, 3차시 최종 증명의 점수가 어떻게 달라졌는지 봅니다. 위에서부터 핵심 결과, 질문별 그래프와 표, 용어 설명 순서입니다.' },
   { id: 'reflect', label: '반영 비율과 자기 진단', lead: '학생이 3차시에 표시한 나의 답변 비율과 보완할 점 체크가 점수, 실제 글, AI 대화 태그와 어떻게 이어지는지 봅니다. 위에서부터 핵심 결과, 질문별 그래프와 표, 용어 설명 순서입니다.' },
   { id: 'answers', label: '확신·증명법·체크', lead: '학생이 활동지에 표시한 확신(별), 체크한 증명 방법, 보완할 점 체크가 차시마다 어떻게 달라졌고 점수·실제 증명법과 어떻게 이어지는지 봅니다. 위에서부터 핵심 결과, 질문별 그래프와 표, 용어 설명 순서입니다.' },
-  { id: 'open', label: '서술 답', lead: '학생이 글로 쓴 답을 비슷한 뜻끼리 묶어 몇 명이 그렇게 답했는지 보고, 많이 나온 낱말을 워드클라우드로 봅니다.' },
+  { id: 'chat', label: 'AI 대화 분석', lead: '2차시에 학생이 MIZOU와 나눈 대화를 얼마나, 어떻게 썼는지 선생님이 붙인 태그와 옮겨 적은 방법, 메모로 봅니다. 위에서부터 핵심 결과, 질문별 그래프와 표, 용어 설명 순서입니다.' },
+  { id: 'open', label: '서술 답', lead: '학생이 글로 쓴 답을 비슷한 뜻끼리 묶어 보고, 답의 길이와 점수·반영 비율, 반별 차이를 봅니다. 위에서부터 핵심 결과, 질문별 그래프와 표, 용어 설명 순서입니다.' },
   { id: 'quality', label: '채점 품질', lead: '채점자끼리 점수가 얼마나 같은지, 증명 판독이 맞았는지, AI 채점 제안이 확정 점수와 얼마나 같은지 봅니다.' },
 ];
 export const analysisHref = (tab) => `#/admin/paper/analysis${tab && tab !== 'overview' ? `/${tab}` : ''}`;
@@ -68,104 +69,8 @@ function qualitySection(items) {
   </section>`;
 }
 
-// ── 서술 답 ──
-const propText = (byProp) => [1, 2, 3].map((p) => `명제 ${p} ${byProp[p]}`).join(', ');
-const answerLine = (a, coding, groups, edit) => `<li${a.none ? ' class="is-none"' : ''}>
-    <span class="open-answer__who"><a href="${reviewHref(a.id)}">${escapeHtml(a.code)}</a><span class="meta">명제 ${a.prop}</span>${isConfirmed(a.id) ? '' : '<span class="tag">확인 전</span>'}</span>
-    <span class="open-answer__text">${escapeHtml(a.text)}</span>
-    ${edit ? `<label class="visually-hidden" for="mv-${escapeHtml(a.id)}">${escapeHtml(a.code)} 명제 ${a.prop} 답의 묶음</label>
-      <select class="field__select open-answer__move" id="mv-${escapeHtml(a.id)}" data-move="${escapeHtml(a.id)}">
-        <option value="">묶지 않음</option>${groups.map((g) => `<option value="${escapeHtml(g.id)}"${groupOf(coding, a) === g.id ? ' selected' : ''}>${escapeHtml(g.label)}</option>`).join('')}
-      </select>` : ''}
-  </li>`;
-
-function openSection(items, view, run) {
-  const s = openSummary(items, view.openQ, view.openProp);
-  const whole = openSummary(paperItems(), view.openQ); // 지울 수 있는 빈 묶음은 조건과 상관없이 판단한다
-  const { coding, groups } = s;
-  const written = s.answers.length;
-  const coded = written - s.loose.length;
-  const ranked = [...groups].sort((a, b) => b.count - a.count);
-  const pending = run.step != null;
-  const ai = coding?.ai;
-  const picker = `<div class="paper-filter">
-      <div class="field"><label class="field__label" for="pa-q">질문</label><select class="field__select" id="pa-q" name="openQ">${PAPER_OPEN.map((o) => `<option value="${o.id}"${o.id === s.q.id ? ' selected' : ''}>${escapeHtml(o.label)}</option>`).join('')}</select></div>
-      <div class="field"><label class="field__label" for="pa-oprop">명제</label><select class="field__select" id="pa-oprop" name="openProp">${[['all', '명제 1~3 모두'], [1, '명제 1'], [2, '명제 2'], [3, '명제 3']].map(([v, t]) => `<option value="${v}"${v === view.openProp ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
-    </div>`;
-  const tools = `<div class="actions actions--start open-tools">
-      ${coding?.groups?.length ? `
-        ${s.loose.length ? `<button type="button" class="button button--secondary button--small" data-action="open-rest"${pending ? ' disabled' : ''}>묶지 않은 답 ${s.loose.length}개 AI로 나누기</button>` : ''}
-        <button type="button" class="button button--ghost button--small" data-action="open-edit" aria-pressed="${view.openEdit}">${view.openEdit ? '고치기 끝내기' : '묶음 고치기'}</button>
-        <button type="button" class="button button--ghost button--small" data-action="open-again"${pending ? ' disabled' : ''}>처음부터 다시 묶기</button>
-        <button type="button" class="button button--ghost button--small" data-action="open-csv">CSV 내려받기</button>`
-        : `<button type="button" class="button button--primary button--small" data-action="open-new"${pending || !written ? ' disabled' : ''}>AI로 비슷한 답 묶기</button>`}
-      <span class="meta" role="status" data-open-step>${pending ? escapeHtml(run.step) : escapeHtml(SAVE_TEXT[paperSaveState()])}</span>
-    </div>
-    ${run.error ? `<p class="field__error" role="alert">${escapeHtml(run.error)}</p>` : ''}`;
-  const intro = `${picker}
-    <p class="meta">${s.asked}개 중 ${written}개에 답이 있습니다${s.none ? `("없음"·"모름" ${s.none}개 포함)` : ''}. 묶음은 두 반과 명제 1~3의 답을 함께 정했고, 위 조건은 셀 때만 씁니다. 연구 번호를 누르면 손글씨 원본을 봅니다.</p>`;
-  const cloud = `<figure class="chart">
-      <figcaption class="chart__head"><span class="chart__title">많이 나온 낱말</span></figcaption>
-      <p class="meta">조사를 떼고 흔한 말을 빼고 센 낱말입니다. "없음"·"모름" 답은 뺐습니다. 낱말에 마우스를 올리면 횟수가 보입니다.</p>
-      ${wordCloud({ words: s.words.slice(0, 35), empty: '셀 낱말이 없습니다.' })}
-      ${s.words.length ? `<details class="chart-table"><summary>표로 보기</summary>${table(['낱말', '나온 횟수', '나온 답 수'], s.words.slice(0, 20).map((w) => [w.word, `${w.count}번`, `${w.docs}개`]), '낱말 빈도')}</details>` : ''}
-    </figure>`;
-  if (!coding?.groups?.length) {
-    return `<section class="panel" aria-labelledby="pa-open">
-      <h2 id="pa-open" class="section-title">${escapeHtml(s.q.label)}</h2>
-      ${intro}
-      ${notice('eye', '아직 비슷한 답끼리 묶지 않았습니다', '누르면 AI(관리자 설정의 교사 보조용 모델)가 이 질문의 답을 읽고 묶음(3~8개)을 정한 뒤 답마다 묶음을 고릅니다. 답 글과 명제 번호만 보내고 연구 번호와 반, 손글씨 그림은 보내지 않습니다. 묶은 뒤 묶음 이름과 각 답의 묶음을 직접 고칠 수 있습니다.')}
-      ${tools}
-      <div class="an-charts">${cloud}</div>
-    </section>`;
-  }
-  const rows = groups.map((g) => ({ label: g.label, value: g.count, sub: `${share(g.count, written)}${view.openProp === 'all' ? ` · ${propText(g.byProp)}` : ''}` }));
-  const groupBlock = (g) => {
-    const body = `${g.desc && !view.openEdit ? `<p class="meta">${escapeHtml(g.desc)}</p>` : ''}
-      ${g.list.length ? `<ul class="open-answers">${g.list.map((a) => answerLine(a, coding, groups, view.openEdit)).join('')}</ul>` : '<p class="empty-text">이 조건에 맞는 답이 없습니다.</p>'}`;
-    if (!view.openEdit) {
-      return `<details class="ref-card open-group"><summary><span>${escapeHtml(g.label)}</span><span class="num">${g.count}개 (${share(g.count, written)})</span></summary>${body}</details>`;
-    }
-    const empty = !whole.groups.find((x) => x.id === g.id)?.count;
-    return `<section class="open-group is-edit" aria-label="${escapeHtml(g.label)}">
-      <div class="open-group__head">
-        <div class="field"><label class="field__label" for="gl-${g.id}">묶음 이름</label><input class="field__input" id="gl-${g.id}" name="glabel-${g.id}" data-group-label="${g.id}" maxlength="40" value="${escapeHtml(g.label)}"></div>
-        <div class="field"><label class="field__label" for="gd-${g.id}">설명</label><input class="field__input" id="gd-${g.id}" name="gdesc-${g.id}" data-group-desc="${g.id}" maxlength="160" value="${escapeHtml(g.desc ?? '')}"></div>
-        <span class="num">${g.count}개</span>
-        ${empty ? `<button type="button" class="button button--ghost button--small" data-action="group-remove" data-group="${g.id}">빈 묶음 지우기</button>` : ''}
-      </div>
-      ${body}
-    </section>`;
-  };
-  return `<section class="panel" aria-labelledby="pa-open">
-    <h2 id="pa-open" class="section-title">${escapeHtml(s.q.label)}</h2>
-    ${intro}
-    ${statTiles([
-      { label: '답이 있는 활동지', value: `${written}개`, sub: `${s.asked}개 중` },
-      { label: '묶음', value: `${groups.length}개`, sub: ai?.fallback ? '낱말 규칙으로 묶음' : ai?.model ? `AI ${ai.model}` : '' },
-      { label: '가장 많은 묶음', value: ranked[0]?.count ? ranked[0].label : '–', sub: ranked[0]?.count ? `${ranked[0].count}개 (${share(ranked[0].count, written)})` : '' },
-      { label: '아직 묶지 않은 답', value: `${s.loose.length}개`, sub: s.changed ? `묶은 뒤 글을 고친 답 ${s.changed}개 포함` : '' },
-    ])}
-    ${ai?.fallback ? notice('warn', 'AI를 쓰지 못해 낱말 규칙으로 묶었습니다', '같은 낱말이 들어 있는지로만 묶어 뜻을 정확히 가르지 못합니다. AI 설정을 확인하고 "처음부터 다시 묶기"를 누르거나 묶음을 직접 고쳐 주세요.') : ''}
-    ${tools}
-    <div class="an-charts">
-      ${barList({ title: `묶음별 답 수 (답 ${written}개 중 ${coded}개를 묶음)`, rows, unit: '개', wide: true })}
-      ${cloud}
-    </div>
-    ${view.openProp === 'all' ? table(['묶음', '명제 1', '명제 2', '명제 3', '모두', '비율'], groups.map((g) => [g.label, String(g.byProp[1]), String(g.byProp[2]), String(g.byProp[3]), String(g.count), share(g.count, written)]), '묶음별 명제별 답 수') : ''}
-    <p class="meta">비율은 답이 있는 활동지 ${written}개에 대한 비율입니다. 한 학생이 명제 3개에 답했으므로 같은 학생이 여러 번 셀 수 있습니다. 묶음은 연구자가 확인해야 하는 초안이며, 묶음 이름을 보고서에 쓰기 전에 답을 읽고 고쳐 주세요.</p>
-    <h3 class="grade-sub__title">묶음별 답</h3>
-    ${view.openEdit ? '<p class="meta">답 옆에서 묶음을 고르면 바로 저장합니다. 묶음 이름과 설명은 칸을 벗어나면 저장합니다.</p>' : ''}
-    <div class="open-groups">${groups.map(groupBlock).join('')}
-      ${s.loose.length ? `<section class="open-group is-loose" aria-label="아직 묶지 않은 답"><h4 class="open-group__title">아직 묶지 않은 답 (${s.loose.length})</h4>
-        <ul class="open-answers">${s.loose.map((a) => answerLine(a, coding, groups, view.openEdit)).join('')}</ul></section>` : ''}
-      ${view.openEdit ? `<form class="open-add" data-group-add><label class="field__label" for="g-new">새 묶음</label><input class="field__input" id="g-new" name="gnew" maxlength="40" placeholder="묶음 이름"><button type="submit" class="button button--secondary button--small">묶음 더하기</button></form>` : ''}
-    </div>
-  </section>`;
-}
-
 // ── 한눈에 보기 ──
-function overview(all, items, answers, view, usable) {
+function overview(all, items, view, usable) {
   const card = (tab, tiles, line) => `<article class="panel an-card" aria-labelledby="ov-${tab}">
       <div class="section-head"><h2 id="ov-${tab}" class="section-title">${escapeHtml(MENU.find((m) => m.id === tab).label)}</h2><a class="button button--ghost button--small" href="${analysisHref(tab)}">자세히 보기</a></div>
       ${statTiles(tiles)}
@@ -174,19 +79,13 @@ function overview(all, items, answers, view, usable) {
   const graded = items.filter((i) => isGraded(i.id)).length;
   const confirmed = items.filter((i) => isConfirmed(i.id)).length;
   const pair = raterPairs(items).pairs[0];
-  const opens = PAPER_OPEN.map((q) => openSummary(answers, q.id));
   return `<div class="an-overview">
     ${surveyOverviewCard(paperStats('survey'), paperSurveys(), analysisHref('survey'))}
     ${scoreOverviewCard(items, view.source, analysisHref('score'))}
     ${reflectOverviewCard(all, view, usable, analysisHref('reflect'))}
     ${answerOverviewCard(all, view, usable, analysisHref('answers'))}
-    <article class="panel an-card" aria-labelledby="ov-open">
-      <div class="section-head"><h2 id="ov-open" class="section-title">서술 답</h2><a class="button button--ghost button--small" href="${analysisHref('open')}">자세히 보기</a></div>
-      <ul class="an-open-list">${opens.map((o) => {
-        const best = [...o.groups].sort((x, y) => y.count - x.count)[0];
-        return `<li><span>${escapeHtml(o.q.label)}</span><span class="meta">답 ${o.answers.length}개${best?.count ? `, 가장 많은 묶음 "${escapeHtml(best.label)}" ${best.count}개 (${share(best.count, o.answers.length)})` : o.coding ? '' : ', 아직 묶지 않음'}</span></li>`;
-      }).join('')}</ul>
-    </article>
+    ${chatOverviewCard(all, view, analysisHref('chat'))}
+    ${openOverviewCard(all, view, usable, analysisHref('open'))}
     ${card('quality', [
       { label: '채점을 끝낸 증명', value: `${graded}개`, sub: `${items.length}개 중 (채점자 1)` },
       { label: '답을 확인한 활동지', value: `${confirmed}개`, sub: `${items.length}개 중` },
@@ -207,7 +106,7 @@ const filterBar = (view, items) => {
 };
 
 // 메뉴를 옮겨도 고른 조건을 지킨다(이 탭에서만)
-const view = { klass: 'all', confirmed: false, source: 'r1', surveySet: 'all', openQ: PAPER_OPEN[0].id, openProp: 'all', openEdit: false, prop: 'all' };
+const view = { klass: 'all', confirmed: false, source: 'r1', surveySet: 'all', openQ: PAPER_OPEN[0].id, openEdit: false, prop: 'all' };
 const run = { step: null, error: '' };
 
 /** 다시 그릴 때 펼쳐 둔 칸을 알아보는 이름(그래프마다 있는 "표로 보기"를 서로 구별한다) */
@@ -220,26 +119,26 @@ export function renderPaperAnalysis(root, [tabId] = []) {
     const draw = (focusName = null) => {
       const all = paperItems();
       const items = all.filter((i) => view.klass === 'all' || String(Number(i.class)) === view.klass);
-      const answers = view.confirmed ? items.filter((i) => isConfirmed(i.id)) : items;
       const usable = (id) => !view.confirmed || isConfirmed(id);
       // 증명 점수, 반영 비율과 자기 진단: 명제 하나만 볼 수 있다(2026-12-02 사용자 요청)
       const onProp = view.prop === 'all' ? items : items.filter((i) => i.prop === view.prop);
       const open = [...root.querySelectorAll('details[open]')].map(foldKey);
       const menu = MENU.find((m) => m.id === tab);
       const body = {
-        overview: () => overview(all, items, answers, view, usable),
+        overview: () => overview(all, items, view, usable),
         survey: () => surveySection(paperStats('survey'), paperSurveys(), view.surveySet),
         score: () => scoreSection(all, view, usable),
         reflect: () => reflectSection(all, view, usable),
         answers: () => answerSection(all, view, usable),
-        open: () => openSection(answers, view, run),
+        open: () => openSection(all, view, run, usable),
+        chat: () => chatSection(all, view),
         quality: () => `${raterSection(items)}${qualitySection(items)}`,
       }[tab]();
       root.innerHTML = `<div class="page page--teacher page--analysis page--paper page--dash">
         ${paperChrome('analysis', '종이 활동지와 사전·사후 설문의 결과를 주제별로 봅니다. 관리자만 볼 수 있습니다.')}
         ${menuNav(tab)}
         <p class="an-lead">${escapeHtml(menu.lead)}</p>
-        ${['survey', 'score', 'reflect', 'answers'].includes(tab) ? '' : filterBar(view, items)}
+        ${['survey', 'score', 'reflect', 'answers', 'chat', 'open'].includes(tab) ? '' : filterBar(view, items)}
         ${body}
       </div>`;
       root.querySelectorAll('details').forEach((d) => { if (open.includes(foldKey(d))) d.open = true; });
@@ -291,7 +190,7 @@ export function renderPaperAnalysis(root, [tabId] = []) {
         return;
       }
       if (!(t.name in view)) return;
-      view[t.name] = t.type === 'checkbox' ? t.checked : ((t.name === 'openProp' || t.name === 'prop') && t.value !== 'all') ? Number(t.value) : t.value;
+      view[t.name] = t.type === 'checkbox' ? t.checked : (t.name === 'prop' && t.value !== 'all') ? Number(t.value) : t.value;
       if (t.name === 'openQ') run.error = '';
       keep(t.type === 'radio' ? null : t.name); // 라디오는 이름이 같으므로 id로 초점을 되찾는다
     };
@@ -322,6 +221,8 @@ export function renderPaperAnalysis(root, [tabId] = []) {
       } else if (action === 'answers-csv' || action === 'answers-units-csv') {
         const units = action === 'answers-units-csv';
         downloadCsv((units ? answerUnitsCsv : answerCsv)(paperItems(), view, (id) => !view.confirmed || isConfirmed(id)), `수기연구-확신증명법체크-${units ? '증명별' : '결과표'}.csv`);
+      } else if (action === 'chat-csv' || action === 'chat-students-csv') {
+        downloadCsv((action === 'chat-students-csv' ? chatStudentsCsv : chatCsv)(paperItems(), view), `수기연구-AI대화-${action === 'chat-students-csv' ? '대화별' : '결과표'}.csv`);
       } else if (action === 'open-csv') {
         const q = openQuestion(view.openQ);
         const s = openSummary(paperItems(), q.id);

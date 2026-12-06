@@ -233,7 +233,7 @@ export function chatTags(chat, prop) {
   return own;
 }
 
-function bootDiff(a, b, times = 5000) {
+export function bootDiff(a, b, times = 5000) {
   if (a.length < 3 || b.length < 3) return { lo: null, hi: null };
   const next = random(20261206);
   const out = new Float64Array(times);

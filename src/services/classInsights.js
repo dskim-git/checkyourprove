@@ -18,7 +18,8 @@ export const OPEN_QUESTIONS = [
   { id: 'usedFromAi', stage: 4, label: '4단계 AI의 증명에서 가져온 부분' },
 ];
 
-const NONE_ANSWERS = /^(없음|없다|없어요|없습니다|찾지\s*못함|찾지\s*못했다|모름|모르겠음|x|-|\.)$/i;
+// 끝에 마침표가 붙은 답("없음.")과 "모르겠다", "없었다" 같은 말도 같은 뜻으로 본다(2026-12-06)
+const NONE_ANSWERS = /^(없음|없다|없어요|없습니다|없었다|없었음|없었어요|없었습니다|찾지\s*못함|찾지\s*못했다|찾지\s*못했음|모름|모르겠음|모르겠다|모르겠어요|모르겠습니다|x|-|\.)\.?$/i;
 
 /** 쓸 내용이 없다고 한 답("없음", "찾지 못함" 등)인가 */
 export const isNoneAnswer = (text) => NONE_ANSWERS.test(String(text ?? '').trim());
