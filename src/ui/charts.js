@@ -74,17 +74,24 @@ export function barList({ title, rows, unit = '', max = null, wide = false }) {
 }
 
 /** 산점도: points [{ x, y, label }] (한 계열) — x, y 축 범위 [min, max], 0 기준선. 같은 자리의 점은 하나로 합쳐 개수를 표시한다. */
-export function scatter({ title, points, x, y, xLabel, yLabel, note = '' }) {
+/**
+ * 점그림. square: 가로와 세로의 한 칸 길이를 같게(정사각형) 그린다. diagonal: y = x 선의 이름(가로·세로 범위가 같을 때만 그림)
+ */
+export function scatter({ title, points, x, y, xLabel, yLabel, note = '', square = false, diagonal = '' }) {
   const px = (v) => pct(v - x[0], x[1] - x[0]);
   const py = (v) => pct(v - y[0], y[1] - y[0]);
+  const diag = diagonal && x[0] === y[0] && x[1] === y[1]
+    ? `<svg class="scatter__diag" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="100" x2="100" y2="0" vector-effect="non-scaling-stroke"></line></svg><span class="scatter__diag-label" aria-hidden="true">점선: ${escapeHtml(diagonal)}</span>`
+    : '';
   const xTicks = Array.from({ length: (x[1] - x[0]) / 2 + 1 }, (_, i) => x[0] + i * 2);
   const yTicks = Array.from({ length: (y[1] - y[0]) / 2 + 1 }, (_, i) => y[0] + i * 2);
   return `<figure class="chart">
     <figcaption class="chart__head"><span class="chart__title">${escapeHtml(title)}</span></figcaption>
     ${note ? `<p class="meta">${escapeHtml(note)}</p>` : ''}
-    <div class="scatter">
+    <div class="scatter${square ? ' scatter--square' : ''}">
       <span class="scatter__ylabel">세로: ${escapeHtml(yLabel)}</span>
       <div class="scatter__plot">
+        ${diag}
         ${yTicks.map((t) => `<span class="scatter__hgrid${t === 0 ? ' is-zero' : ''}" style="bottom:${py(t)}" aria-hidden="true"><span>${t}</span></span>`).join('')}
         ${xTicks.map((t) => `<span class="scatter__vgrid${t === 0 ? ' is-zero' : ''}" style="left:${px(t)}" aria-hidden="true"><span>${t}</span></span>`).join('')}
         ${[...points.reduce((m, p) => {

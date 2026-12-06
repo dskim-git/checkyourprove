@@ -169,6 +169,43 @@ export const PATTERNS = [
   { id: 'same', label: '처음 점수 그대로(만점 아님)', test: (a, b, c) => Math.abs(c - a) <= EPS && a < RUBRIC_TOTAL - EPS },
   { id: 'down', label: '처음보다 낮아짐', test: (a, b, c) => c < a - EPS },
 ];
+/** AI 증명이 더 높았던 증명에서 최종이 격차(AI − 나)를 얼마나 메웠는지 나누기. g: 격차, u: 향상(최종 − 나) */
+export const CLOSE_KINDS = [
+  { id: 'over', label: 'AI보다 높게 올라감(격차를 넘어섬)', test: (g, u) => u > g + EPS },
+  { id: 'full', label: 'AI 점수까지 올라감(다 메움)', test: (g, u) => Math.abs(u - g) <= EPS },
+  { id: 'part', label: '올랐지만 일부만 메움', test: (g, u) => u > EPS && u < g - EPS },
+  { id: 'none', label: '처음 점수 그대로', test: (g, u) => Math.abs(u) <= EPS },
+  { id: 'back', label: '처음보다 내려감', test: (g, u) => u < -EPS },
+];
+/** 격차의 크기(10점 만점에서 AI가 앞선 점수) */
+export const GAP_SIZES = [
+  { id: 'small', label: '격차 2점 이하', test: (g) => g <= 2 + EPS },
+  { id: 'large', label: '격차 2점 넘게', test: (g) => g > 2 + EPS },
+];
+const closeOf = (list) => {
+  const g = list.reduce((s, r) => s + (r.s[2] - r.s[1]), 0);
+  const u = list.reduce((s, r) => s + (r.s[3] - r.s[1]), 0);
+  return { n: list.length, gap: list.length ? g / list.length : null, gained: list.length ? u / list.length : null, closure: g > EPS ? u / g : null };
+};
+/** 격차를 메운 정도의 자세한 분석(증명 단위). behind: AI 증명이 더 낮았던 증명에서 최종이 따라 내려갔는지 */
+export function gapClosing(rows) {
+  const ahead = rows.filter((r) => r.s[2] > r.s[1] + EPS);
+  const gapOf = (r) => r.s[2] - r.s[1];
+  const upOf = (r) => r.s[3] - r.s[1];
+  const behind = rows.filter((r) => r.s[2] < r.s[1] - EPS);
+  const same = rows.filter((r) => Math.abs(r.s[2] - r.s[1]) <= EPS);
+  return {
+    ...closeOf(ahead),
+    kinds: CLOSE_KINDS.map((k) => ({ ...k, count: ahead.filter((r) => k.test(gapOf(r), upOf(r))).length })),
+    median: median(ahead.map((r) => upOf(r) / gapOf(r))),
+    reached: ahead.filter((r) => upOf(r) >= gapOf(r) - EPS).length,
+    byProp: [1, 2, 3].map((prop) => ({ prop, ...closeOf(ahead.filter((r) => r.prop === prop)) })),
+    bySize: GAP_SIZES.map((x) => ({ ...x, ...closeOf(ahead.filter((r) => x.test(gapOf(r)))) })),
+    behind: { n: behind.length, down: behind.filter((r) => r.s[3] < r.s[1] - EPS).length, toAi: behind.filter((r) => r.s[3] < r.s[1] - EPS && r.s[3] <= r.s[2] + EPS).length },
+    same: { n: same.length, up: same.filter((r) => r.s[3] > r.s[1] + EPS).length, down: same.filter((r) => r.s[3] < r.s[1] - EPS).length },
+  };
+}
+
 export function aiRelation(rows) {
   const patterns = PATTERNS.map((p) => ({ ...p, count: rows.filter((r) => p.test(r.s[1], r.s[2], r.s[3])).length }));
   const ahead = rows.filter((r) => r.s[2] > r.s[1] + EPS);
@@ -188,7 +225,7 @@ export function aiRelation(rows) {
     };
   });
   const sum = (key) => by.reduce((s, x) => ({ n: s.n + x[key].n, k: s.k + x[key].k }), { n: 0, k: 0 });
-  return { patterns, ahead: ahead.length, closure: gap > EPS ? gained / gap : null, by, all: { shown: sum('shown'), notShown: sum('notShown'), kept: sum('kept') }, points: rows.map((r) => ({ x: r.s[2] - r.s[1], y: r.s[3] - r.s[1], label: `${r.code} 명제 ${r.prop}` })) };
+  return { patterns, ahead: ahead.length, closure: gap > EPS ? gained / gap : null, closing: gapClosing(rows), by, all: { shown: sum('shown'), notShown: sum('notShown'), kept: sum('kept') }, points: rows.map((r) => ({ x: r.s[2] - r.s[1], y: r.s[3] - r.s[1], label: `${r.code} 명제 ${r.prop}` })) };
 }
 
 /** 채점자가 함께 기록한 완성도·실제 증명법. 점수 출처가 평균이면 채점자 1의 것 */

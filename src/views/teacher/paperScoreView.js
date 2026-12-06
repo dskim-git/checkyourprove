@@ -160,6 +160,36 @@ function criteriaCard(a, crit, view) {
   });
 }
 
+/** AI와의 격차를 얼마나 메웠나(AI 증명이 더 높았던 증명만) */
+const closePct = (v) => (v == null ? '–' : `${Math.round(v * 100)}%`);
+function closingBlock(ai) {
+  const c = ai.closing;
+  const behindText = c.behind.n
+    ? `반대로 AI 증명이 나의 증명보다 낮았던 ${c.behind.n}개 가운데 최종이 처음보다 내려간 것은 ${c.behind.down}개${c.behind.toAi ? `(그 가운데 AI 점수 이하로 내려간 것 ${c.behind.toAi}개)` : ''}입니다.`
+    : 'AI 증명이 나의 증명보다 낮았던 증명은 없습니다.';
+  const sameText = c.same.n ? ` 두 점수가 같았던 ${c.same.n}개 가운데 최종이 오른 것은 ${c.same.up}개, 내려간 것은 ${c.same.down}개입니다.` : '';
+  if (!c.n) {
+    return `<h3 class="grade-sub__title" id="sc-ai-close">AI와의 격차를 얼마나 메웠나</h3>
+      <p class="empty-text">AI 증명이 나의 증명보다 높았던 증명이 아직 없어 격차를 메운 정도를 계산하지 않았습니다.</p>
+      <p class="meta">${escapeHtml(behindText + sameText)}</p>`;
+  }
+  const line = (head, x, strong = false) => ({ head, strong, cells: [`<b>${closePct(x.closure)}</b>`, `${x.n}개`, x.n ? `${x.gap.toFixed(1)}점` : '–', x.n ? signedNum(x.gained, 1) : '–'] });
+  return `<h3 class="grade-sub__title" id="sc-ai-close">AI와의 격차를 얼마나 메웠나</h3>
+    <p class="meta">AI 증명이 나의 증명보다 높았던 증명 ${c.n}개만 봅니다. 격차는 AI − 나, 메운 정도는 (최종 − 나) ÷ (AI − 나)입니다. 100%면 AI 점수까지, 100%를 넘으면 AI보다 높게 올라간 것입니다.</p>
+    ${findings([
+      { kicker: '전체로 본 메운 정도', value: closePct(c.closure), text: `격차의 합 가운데 최종에서 오른 점수의 합(평균 격차 ${c.gap.toFixed(1)}점, 평균 향상 ${signedNum(c.gained, 1)}점)`, tone: c.closure >= 1 - 1e-9 ? 'up' : 'info' },
+      { kicker: '증명마다 메운 정도의 가운데 값', value: closePct(c.median), text: '증명 하나하나의 메운 정도를 줄 세웠을 때 가운데 값(중앙값). 몇몇 큰 값에 덜 흔들립니다.', tone: 'info' },
+      { kicker: 'AI 점수 이상까지 올라간 증명', value: `${c.reached}개`, text: `${c.n}개 중 ${share(c.reached, c.n)}`, tone: c.reached / c.n >= 0.5 ? 'up' : 'weak' },
+    ])}
+    ${rateBars({ title: `격차가 있던 증명 ${c.n}개의 결과`, series: [{ key: 'v', label: '증명의 비율', tone: 'a' }], rows: c.kinds.map((k) => ({ label: k.label, values: { v: { k: k.count, n: c.n } } })) })}
+    ${dashTable(['', '메운 정도', '증명 수', '평균 격차', '평균 향상'], [
+      line('전체', c, true),
+      ...c.bySize.map((x) => line(x.label, x)),
+      ...c.byProp.map((x) => line(`명제 ${x.prop}`, x)),
+    ], '격차를 메운 정도: 격차 크기와 명제별')}
+    <p class="meta">${escapeHtml(behindText + sameText)} 증명 단위로 셌으므로 같은 학생의 증명이 여럿 들어 있습니다.</p>`;
+}
+
 function aiCard(a, ai) {
   const total = a.rows.length;
   const { shown, notShown, kept } = ai.all;
@@ -174,7 +204,8 @@ function aiCard(a, ai) {
     body: `${rateBars({ title: `증명 ${total}개를 세 점수의 모양으로 나누면`, series: [{ key: 'v', label: '증명의 비율', tone: 'a' }], rows: ai.patterns.map((p) => ({ label: p.label, values: { v: { k: p.count, n: total } } })) })}
       ${rateBars({ title: '1차시에 부족했던 것이 최종에서 만점이 된 비율: AI 증명이 보여 줬는지에 따라', series: [{ key: 'shown', label: 'AI 증명은 그 기준이 만점', tone: 'a' }, { key: 'notShown', label: 'AI 증명도 그 기준이 부족', tone: 'b' }], rows: [{ label: '모든 기준', strong: true, values: ai.all }, ...ai.by.map((x) => ({ label: x.title, values: x }))] })}
       <p class="meta">${kept.n ? `나는 만점이었는데 AI 증명이 부족했던 항목 ${kept.n}개 중 ${kept.k}개(${share(kept.k, kept.n)})는 최종에서도 만점을 지켰습니다.` : '나는 만점이었는데 AI 증명이 부족했던 항목은 없었습니다.'} 2차시 점수는 학생이 옮겨 적은 AI 증명의 점수라, 옮겨 적으며 빠뜨린 것도 들어 있습니다.</p>
-      ${scatter({ title: 'AI와의 격차와 향상', note: '점 하나가 학생 한 명의 명제 하나입니다. 오른쪽일수록 AI 증명이 나의 증명보다 높았고, 위일수록 최종에서 많이 올랐습니다. 가로와 세로가 같은 점은 AI 점수까지 올라간 것입니다.', points: ai.points, x: [-bound, bound], y: [-bound, bound], xLabel: '격차 (AI − 나)', yLabel: '향상 (최종 − 나)' })}`,
+      ${closingBlock(ai)}
+      ${scatter({ title: 'AI와의 격차와 향상', note: '점 하나가 학생 한 명의 명제 하나입니다. 오른쪽일수록 AI 증명이 나의 증명보다 높았고, 위일수록 최종에서 많이 올랐습니다. 가로와 세로의 한 칸 길이가 같습니다. 점선(최종 = AI) 위의 점은 AI 점수까지 올라간 증명, 점선보다 위는 AI를 넘어선 증명, 점선과 가로 0선 사이는 격차를 일부만 메운 증명입니다.', points: ai.points, x: [-bound, bound], y: [-bound, bound], xLabel: '격차 (AI − 나)', yLabel: '향상 (최종 − 나)', square: true, diagonal: '최종 = AI 점수' })}`,
   });
 }
 
