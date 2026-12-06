@@ -5,17 +5,17 @@
 // 서술 답은 AI가 비슷한 뜻끼리 묶고 관리자가 고친다(services/paperOpen.js). 낱말 빈도는 워드클라우드로 본다.
 // 고른 메뉴 밖의 조건(반, 점수 출처, 확인한 답만, 명제, 질문)은 메뉴를 옮겨도 이 탭에 남는다.
 
-import { PAPER_METHODS, PAPER_OPEN, PAPER_SOURCES, PAPER_STAGES, paperProblem } from '../../data/paperStudy.js';
-import { aiAgreement, answerSummary, checklistMatch, raterPairs, ratioImprove, readingSummary, toCsv } from '../../services/paperAnalysis.js';
+import { PAPER_METHODS, PAPER_OPEN, PAPER_SOURCES, PAPER_STAGES } from '../../data/paperStudy.js';
+import { aiAgreement, answerSummary, raterPairs, readingSummary, toCsv } from '../../services/paperAnalysis.js';
 import { addGroup, groupOf, groupOpenAnswers, moveAnswer, openQuestion, openSummary, removeGroup, renameGroup } from '../../services/paperOpen.js';
-import { flushPaper, isConfirmed, isGraded, paperItems, paperSaveState, paperStats, paperSurveys, scoresFrom } from '../../state/paperStore.js';
-import { barList, bindChartTips, columns, dotPlot, scatter, statTiles, wordCloud } from '../../ui/charts.js';
+import { flushPaper, isConfirmed, isGraded, paperItems, paperSaveState, paperStats, paperSurveys } from '../../state/paperStore.js';
+import { barList, bindChartTips, columns, dotPlot, statTiles, wordCloud } from '../../ui/charts.js';
 import { notice } from '../../ui/components.js';
 import { handleJump } from '../../ui/dashboard.js';
 import { escapeHtml } from '../../ui/dom.js';
-import { statementHtml } from '../../ui/mathText.js';
 import { downloadCsv, paperChrome, reviewHref, SAVE_TEXT, withPaper } from './paperParts.js';
 import { scoreCsv, scoreOverviewCard, scoreSection, scoreStudentsCsv } from './paperScoreView.js';
+import { reflectCsv, reflectOverviewCard, reflectSection, reflectStudentsCsv } from './paperReflectView.js';
 import { surveyCsv, surveyOverviewCard, surveySection } from './paperSurveyView.js';
 
 const fmt = (v, d = 1) => (v == null ? '–' : Number(v).toFixed(d));
@@ -31,16 +31,12 @@ const table = (head, rows, label) => `<div class="table-wrap" role="region" aria
   <thead><tr>${head.map((h) => `<th scope="col">${escapeHtml(h)}</th>`).join('')}</tr></thead>
   <tbody>${rows.map(([first, ...rest]) => `<tr><th scope="row">${escapeHtml(first)}</th>${rest.map((c) => `<td class="num">${escapeHtml(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 
-/** 명제를 하나 고르면 제목 뒤에 붙이고, 그 명제의 문장을 보여 준다 */
-const propTitle = (prop) => (prop === 'all' ? '' : `, 명제 ${prop}`);
-const propStatement = (prop) => (prop === 'all' ? '' : `<p class="proposition__statement paper-statement">${statementHtml(paperProblem(prop).statement)}</p>`);
-
 /** 메뉴: lead는 메뉴 맨 위에 쓰는 "여기서 보는 것" */
 const MENU = [
   { id: 'overview', label: '한눈에 보기', lead: '주제마다 핵심 수치만 모았습니다. 자세한 그래프와 표는 각 메뉴에서 봅니다.' },
   { id: 'survey', label: '사전·사후 설문', lead: 'AI 리터러시 설문(20문항, 5점 척도)이 사전에서 사후로 어떻게 달라졌는지 봅니다. 위에서부터 핵심 결과, 질문별 그래프와 표, 용어 설명 순서입니다.' },
   { id: 'score', label: '증명 점수', lead: '1차시 나의 증명, 2차시 AI의 증명, 3차시 최종 증명의 점수가 어떻게 달라졌는지 봅니다. 위에서부터 핵심 결과, 질문별 그래프와 표, 용어 설명 순서입니다.' },
-  { id: 'reflect', label: '반영 비율과 자기 진단', lead: '3차시에 표시한 나의 답변 비율과 점수 향상, 학생이 체크한 보완할 점과 채점 결과를 비교합니다.' },
+  { id: 'reflect', label: '반영 비율과 자기 진단', lead: '학생이 3차시에 표시한 나의 답변 비율과 보완할 점 체크가 점수, 실제 글, AI 대화 태그와 어떻게 이어지는지 봅니다. 위에서부터 핵심 결과, 질문별 그래프와 표, 용어 설명 순서입니다.' },
   { id: 'answers', label: '확신·증명법·체크', lead: '학생이 활동지에 표시한 확신 정도, 보완할 점 체크, 반영 비율 분포, 체크한 증명 방법을 봅니다.' },
   { id: 'open', label: '서술 답', lead: '학생이 글로 쓴 답을 비슷한 뜻끼리 묶어 몇 명이 그렇게 답했는지 보고, 많이 나온 낱말을 워드클라우드로 봅니다.' },
   { id: 'quality', label: '채점 품질', lead: '채점자끼리 점수가 얼마나 같은지, 증명 판독이 맞았는지, AI 채점 제안이 확정 점수와 얼마나 같은지 봅니다.' },
@@ -80,43 +76,6 @@ function answersSection(items, onlyConfirmed, prop) {
       ['여러 개 체크함', ...PAPER_STAGES.map((s) => cell(m.stages[s.n], m.stages[s.n].many))],
     ], `명제 ${prop}에서 체크한 증명 방법`)}
     <p class="meta">여러 개를 체크한 학생은 체크한 방법마다 한 번씩 세었으므로 비율을 더하면 100%가 넘을 수 있습니다.</p>` : '<p class="empty-text">조건에 맞는 답이 없습니다.</p>'}
-  </section>`;
-}
-
-/** 반영 비율과 향상 */
-function ratioSection(items, source, ok, onlyConfirmed, prop = 'all') {
-  const r = ratioImprove(items, source, ok);
-  const intro = `<h2 id="pa-ratio" class="section-title">반영 비율과 향상${propTitle(prop)}</h2>
-    ${propStatement(prop)}
-    <p class="meta">1차시와 3차시를 모두 채점했고 반영 비율을 알 수 있는 것만 씁니다. 향상은 3차시 점수에서 1차시 점수를 뺀 값입니다.${onlyConfirmed ? '' : ' 확인하지 않은 반영 비율도 들어 있습니다.'}</p>`;
-  if (!r.points.length) return `<section class="panel" aria-labelledby="pa-ratio">${intro}<p class="empty-text">아직 비교할 수 있는 자료가 없습니다.</p></section>`;
-  const bound = Math.max(2, Math.ceil(Math.max(...r.points.map((p) => Math.abs(p.improve))) / 2) * 2);
-  return `<section class="panel" aria-labelledby="pa-ratio">${intro}
-    ${r.students < 20 ? notice('warn', `학생 ${r.students}명의 결과입니다`, '학생이 적어 전체 학생의 경향으로 볼 수 없습니다.') : ''}
-    ${statTiles([
-      { label: '비교한 학생', value: `${r.students}명`, sub: `학생별 명제로 세면 ${r.points.length}개` },
-      { label: '순위 상관 (스피어만 ρ)', value: r.students < 10 ? '–' : fmt(r.rho, 2), sub: r.students < 10 ? '학생이 10명 이상일 때 계산합니다' : '나의 반영 비율과 향상, 학생별 평균으로 계산' },
-    ])}
-    ${scatter({ title: '나의 반영 비율과 향상', note: '점 하나가 학생 한 명의 명제 하나입니다. 오른쪽으로 갈수록 나의 답변을 많이 반영했다고 표시했고, 위로 갈수록 점수가 많이 올랐습니다.', points: r.points.map((p) => ({ x: p.mine, y: p.improve, label: `${p.code} 명제 ${p.prop}` })), x: [0, 10], y: [-bound, bound], xLabel: '나의 답변 (칸, 한 칸 10%)', yLabel: '향상 (최종 − 나)' })}
-    ${table(['나의 답변 비율', '답 수', '학생 수', '1차시 평균', '3차시 평균', '평균 향상'], r.groups.map((g) => [g.label, `${g.n}개`, `${g.students}명`, fmt(g.before), fmt(g.after), signed(g.improve)]), '반영 비율 구간별 점수')}
-    <p class="meta">${prop === 'all' ? '표의 평균은 답(학생별 명제)마다 똑같이 세었고, 한 학생의 명제가 서로 다른 구간에 들어갈 수 있습니다. ' : ''}1차시 점수가 높은 학생은 오를 수 있는 점수가 적으므로 1차시 평균도 함께 보세요. 반영 비율은 학생이 스스로 표시한 값이고, 상관이 있어도 원인이라고 할 수 없습니다.</p>
-  </section>`;
-}
-
-/** 학생이 체크한 보완할 점과 채점 결과 */
-function checkSection(items, source, ok, onlyConfirmed, prop = 'all') {
-  const c = checklistMatch(items, source, ok);
-  const intro = `<h2 id="pa-check" class="section-title">학생이 찾은 보완할 점과 채점 결과${propTitle(prop)}</h2>
-    <p class="meta">3차시에 학생이 "내 증명에서 보완할 점"으로 체크한 것과, 1차시 증명이 짝이 되는 채점 기준에서 감점되었는지 비교합니다. 아무것도 체크하지 않은 답과 1차시 증명이 비어 있는 것은 뺐습니다.${onlyConfirmed ? '' : ' 확인하지 않은 체크도 들어 있습니다.'}</p>`;
-  if (!c.n) return `<section class="panel" aria-labelledby="pa-check">${intro}<p class="empty-text">아직 비교할 수 있는 자료가 없습니다.</p></section>`;
-  return `<section class="panel" aria-labelledby="pa-check">${intro}
-    ${c.students < 20 ? notice('warn', `학생 ${c.students}명의 결과입니다`, '학생이 적어 전체 학생의 경향으로 볼 수 없습니다.') : ''}
-    ${statTiles([
-      { label: '비교한 답', value: `${c.n}개`, sub: `학생 ${c.students}명` },
-      { label: '"보완할 점을 찾지 못했다"에 체크함', value: `${c.none.n}개`, sub: c.none.n ? `이 가운데 ${c.none.lacked}개는 아래 다섯 기준 중 하나 이상에서 감점됨` : '' },
-    ])}
-    ${table(['보완할 점 (채점 기준)', '체크함, 감점됨', '체크 안 함, 감점됨', '체크함, 만점', '체크 안 함, 만점'], c.rows.map((r) => [`${r.label} (${r.criterion})`, `${r.both}개`, `${r.missed}개`, `${r.extra}개`, `${r.neither}개`]), '체크한 보완할 점과 채점 결과')}
-    <p class="meta">"체크 안 함, 감점됨"은 채점에서는 부족했지만 학생이 체크하지 않은 것입니다. 체크리스트 문구와 채점 기준이 완전히 같지는 않아서, 서로 다르다고 해서 학생의 판단이 틀렸다고 할 수는 없습니다.${prop === 'all' ? ' 한 학생의 명제 3개를 각각 세었습니다.' : ''}</p>
   </section>`;
 }
 
@@ -245,14 +204,12 @@ function openSection(items, view, run) {
 }
 
 // ── 한눈에 보기 ──
-function overview(items, answers, view, usable) {
+function overview(all, items, answers, view, usable) {
   const card = (tab, tiles, line) => `<article class="panel an-card" aria-labelledby="ov-${tab}">
       <div class="section-head"><h2 id="ov-${tab}" class="section-title">${escapeHtml(MENU.find((m) => m.id === tab).label)}</h2><a class="button button--ghost button--small" href="${analysisHref(tab)}">자세히 보기</a></div>
       ${statTiles(tiles)}
       ${line ? `<p class="meta">${line}</p>` : ''}
     </article>`;
-  const r = ratioImprove(items, view.source, usable);
-  const c = checklistMatch(items, view.source, usable);
   const a = answerSummary(answers);
   const conf = (n) => {
     const cells = a.confidence.map((x) => x.cells[n]).filter((x) => x.n);
@@ -267,11 +224,7 @@ function overview(items, answers, view, usable) {
   return `<div class="an-overview">
     ${surveyOverviewCard(paperStats('survey'), paperSurveys(), analysisHref('survey'))}
     ${scoreOverviewCard(items, view.source, analysisHref('score'))}
-    ${card('reflect', [
-      { label: '나의 답변 비율 평균', value: percent(a.ratio.average.mean), sub: `학생 ${a.ratio.average.n}명` },
-      { label: '반영 비율과 향상의 순위 상관', value: r.students < 10 ? '–' : fmt(r.rho, 2), sub: r.students < 10 ? `비교한 학생 ${r.students}명 (10명부터 계산)` : `학생 ${r.students}명` },
-      { label: '보완할 점과 채점을 비교한 답', value: `${c.n}개` },
-    ], '')}
+    ${reflectOverviewCard(all, view, usable, analysisHref('reflect'))}
     ${card('answers', [
       { label: '확신 평균 (별 5개)', value: `${fmt(conf(1), 2)} → ${fmt(conf(3), 2)}`, sub: '1차시 → 3차시, 명제 1~3 모두' },
       { label: '가장 많이 체크한 보완할 점', value: topCheck?.count ? topCheck.label : '–', sub: topCheck?.count ? `3차시 답 ${a.checks.n}개 중 ${topCheck.count}개` : '' },
@@ -291,15 +244,13 @@ function overview(items, answers, view, usable) {
   </div>`;
 }
 
-const filterBar = (view, items, withProp = false) => {
+const filterBar = (view, items) => {
   const confirmed = items.filter((i) => isConfirmed(i.id)).length;
   return `<section class="an-filter" aria-label="활동지 분석 조건">
     <div class="paper-filter"><div class="field"><label class="field__label" for="pa-class">반</label>
       <select class="field__select" id="pa-class" name="klass">${[['all', '전체'], ['9', '9반'], ['10', '10반']].map(([v, t]) => `<option value="${v}"${v === view.klass ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
       <div class="field"><label class="field__label" for="pa-source">점수 출처</label>
       <select class="field__select" id="pa-source" name="source">${PAPER_SOURCES.map((x) => `<option value="${x.id}"${x.id === view.source ? ' selected' : ''}>${escapeHtml(x.label)}</option>`).join('')}</select></div>
-      ${withProp ? `<div class="field"><label class="field__label" for="pa-sprop">명제</label>
-      <select class="field__select" id="pa-sprop" name="prop">${[['all', '명제 1~3 모두'], [1, '명제 1'], [2, '명제 2'], [3, '명제 3']].map(([v, t]) => `<option value="${v}"${v === view.prop ? ' selected' : ''}>${t}</option>`).join('')}</select></div>` : ''}
       <label class="check"><input type="checkbox" name="confirmed"${view.confirmed ? ' checked' : ''}><span>확인한 답만 쓰기 <span class="meta">답 ${items.length}개 중 ${confirmed}개를 확인했습니다. 점수에는 적용되지 않습니다(채점을 끝낸 것만 씀).</span></span></label></div>
   </section>`;
 };
@@ -325,10 +276,10 @@ export function renderPaperAnalysis(root, [tabId] = []) {
       const open = [...root.querySelectorAll('details[open]')].map(foldKey);
       const menu = MENU.find((m) => m.id === tab);
       const body = {
-        overview: () => overview(items, answers, view, usable),
+        overview: () => overview(all, items, answers, view, usable),
         survey: () => surveySection(paperStats('survey'), paperSurveys(), view.surveySet),
         score: () => scoreSection(all, view, usable),
-        reflect: () => `${ratioSection(onProp, view.source, usable, view.confirmed, view.prop)}${checkSection(onProp, view.source, usable, view.confirmed, view.prop)}`,
+        reflect: () => reflectSection(all, view, usable),
         answers: () => answersSection(answers, view.confirmed, view.methodProp),
         open: () => openSection(answers, view, run),
         quality: () => `${raterSection(items)}${qualitySection(items)}`,
@@ -337,7 +288,7 @@ export function renderPaperAnalysis(root, [tabId] = []) {
         ${paperChrome('analysis', '종이 활동지와 사전·사후 설문의 결과를 주제별로 봅니다. 관리자만 볼 수 있습니다.')}
         ${menuNav(tab)}
         <p class="an-lead">${escapeHtml(menu.lead)}</p>
-        ${tab === 'survey' || tab === 'score' ? '' : filterBar(view, items, tab === 'reflect')}
+        ${['survey', 'score', 'reflect'].includes(tab) ? '' : filterBar(view, items)}
         ${body}
       </div>`;
       root.querySelectorAll('details').forEach((d) => { if (open.includes(foldKey(d))) d.open = true; });
@@ -414,6 +365,9 @@ export function renderPaperAnalysis(root, [tabId] = []) {
         const own = paperItems().filter((i) => (view.klass === 'all' || String(Number(i.class)) === view.klass) && (view.prop === 'all' || i.prop === view.prop));
         const students = action === 'score-students-csv';
         downloadCsv((students ? scoreStudentsCsv : scoreCsv)(own, view.source), `수기연구-증명점수-${students ? '학생별' : '결과표'}.csv`);
+      } else if (action === 'reflect-csv' || action === 'reflect-students-csv') {
+        const students = action === 'reflect-students-csv';
+        downloadCsv((students ? reflectStudentsCsv : reflectCsv)(paperItems(), view, (id) => !view.confirmed || isConfirmed(id)), `수기연구-반영비율-${students ? '학생별' : '결과표'}.csv`);
       } else if (action === 'open-csv') {
         const q = openQuestion(view.openQ);
         const s = openSummary(paperItems(), q.id);

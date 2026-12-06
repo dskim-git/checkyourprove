@@ -231,6 +231,12 @@ body[data-view='wide']:has(.page--dash) { --app-width-wide: 1120px; }
 .dash-hero .stage-trio__label .chart-key { box-shadow: 0 0 0 2px var(--color-on-panel); }
 .dash-hero .stage-trio__label .chart-key--mine { box-shadow: inset 0 0 0 3px var(--color-chart-mine), 0 0 0 2px var(--color-on-panel); }
 
+/* 나의 답변 비율 막대 */
+.ratio-meter { display: flex; gap: var(--space-3xs); width: min(100%, 30rem); height: 48px; font-size: var(--text-lg); font-weight: 800; font-variant-numeric: tabular-nums; }
+.ratio-meter span { display: flex; align-items: center; min-width: 5.5rem; padding-inline: var(--space-sm); white-space: nowrap; }
+.ratio-meter__mine { border-radius: var(--radius-input) 4px 4px var(--radius-input); background: var(--color-chart-ai); color: var(--color-likert-ink-strong); }
+.ratio-meter__ai { justify-content: flex-end; border-radius: 4px var(--radius-input) var(--radius-input) 4px; background: var(--color-likert-2); color: var(--color-likert-ink-soft); }
+
 /* 채점 진행 */
 .page--dash .panel.dash-coverage { gap: var(--space-xs); padding: var(--space-md); border: 0; border-radius: var(--radius-stock); background: var(--color-paper-2); color: var(--color-ink); }
 .dash-coverage__title { margin: 0; font-size: var(--text-md); }

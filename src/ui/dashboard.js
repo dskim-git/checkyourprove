@@ -198,11 +198,11 @@ export function stageDots({ title, note = '', rows, low = 0, high = 10, unit = '
 }
 
 /**
- * 비율 막대 비교(0~100%): rows: [{ label, sub, values: { 계열 key: { n, k } } }], series: [{ key, label, tone: 'a'|'b' }]
- * 막대 끝에 "비율 (k/n)"을 쓴다. n이 0이면 "해당 없음"
+ * 비율 막대 비교(0~100%): rows: [{ label, sub, values: { 계열 key: { n, k, text? } } }], series: [{ key, label, tone: 'a'|'b' }]
+ * 막대 끝에 "비율 (k/n)"을 쓴다(text를 주면 그 글). n이 0이면 "해당 없음"
  */
 export function rateBars({ title, note = '', rows, series }) {
-  const text = (v) => (v.n ? `${Math.round((v.k / v.n) * 100)}% (${v.k}/${v.n})` : '해당 없음');
+  const text = (v) => (v.n ? v.text ?? `${Math.round((v.k / v.n) * 100)}% (${v.k}/${v.n})` : '해당 없음');
   const body = `<div class="ratebars">${rows.map((r) => `<div class="ratebars__row${r.strong ? ' is-strong' : ''}">
     <span class="dz-label">${escapeHtml(r.label)}${r.sub ? `<span class="dz-sub">${escapeHtml(r.sub)}</span>` : ''}</span>
     <div class="ratebars__bars">${series.map((s) => {

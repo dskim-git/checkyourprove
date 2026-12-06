@@ -19,7 +19,7 @@ const total = (scores) => (scores ? round(DEFAULT_RUBRIC.reduce((s, c) => s + Nu
 const groupBy = (list, key) => list.reduce((m, x) => m.set(key(x), [...(m.get(key(x)) ?? []), x]), new Map());
 
 /** 씨앗이 정해진 난수(같은 자료면 늘 같은 신뢰구간) */
-function random(seed) {
+export function random(seed) {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
