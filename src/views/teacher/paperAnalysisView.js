@@ -6,10 +6,10 @@
 // 고른 메뉴 밖의 조건(반, 점수 출처, 확인한 답만, 명제, 질문)은 메뉴를 옮겨도 이 탭에 남는다.
 
 import { PAPER_OPEN, PAPER_SOURCES } from '../../data/paperStudy.js';
-import { aiAgreement, raterPairs, readingSummary, toCsv } from '../../services/paperAnalysis.js';
+import { toCsv } from '../../services/paperAnalysis.js';
 import { addGroup, groupOf, groupOpenAnswers, moveAnswer, openQuestion, openSummary, removeGroup, renameGroup } from '../../services/paperOpen.js';
-import { flushPaper, isConfirmed, isGraded, paperItems, paperStats, paperSurveys } from '../../state/paperStore.js';
-import { barList, bindChartTips, statTiles } from '../../ui/charts.js';
+import { flushPaper, isConfirmed, paperItems, paperStats, paperSurveys } from '../../state/paperStore.js';
+import { bindChartTips } from '../../ui/charts.js';
 import { handleJump } from '../../ui/dashboard.js';
 import { escapeHtml } from '../../ui/dom.js';
 import { downloadCsv, paperChrome, withPaper } from './paperParts.js';
@@ -17,14 +17,10 @@ import { scoreCsv, scoreOverviewCard, scoreSection, scoreStudentsCsv } from './p
 import { answerCsv, answerOverviewCard, answerSection, answerUnitsCsv } from './paperAnswerView.js';
 import { chatCsv, chatOverviewCard, chatSection, chatStudentsCsv } from './paperChatDashView.js';
 import { openOverviewCard, openSection } from './paperOpenView.js';
+import { qualityCsv, qualityOverviewCard, qualityRecheckCsv, qualitySection } from './paperQualityView.js';
 import { reflectCsv, reflectOverviewCard, reflectSection, reflectStudentsCsv } from './paperReflectView.js';
 import { surveyCsv, surveyOverviewCard, surveySection } from './paperSurveyView.js';
 
-const fmt = (v, d = 1) => (v == null ? '–' : Number(v).toFixed(d));
-const signed = (v, d = 1) => (v == null ? '–' : `${v > 0 ? '+' : ''}${Number(v).toFixed(d)}`);
-const table = (head, rows, label) => `<div class="table-wrap" role="region" aria-label="${escapeHtml(label)}" tabindex="0"><table class="data-table data-table--compact">
-  <thead><tr>${head.map((h) => `<th scope="col">${escapeHtml(h)}</th>`).join('')}</tr></thead>
-  <tbody>${rows.map(([first, ...rest]) => `<tr><th scope="row">${escapeHtml(first)}</th>${rest.map((c) => `<td class="num">${escapeHtml(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 
 /** 메뉴: lead는 메뉴 맨 위에 쓰는 "여기서 보는 것" */
 const MENU = [
@@ -41,44 +37,8 @@ export const analysisHref = (tab) => `#/admin/paper/analysis${tab && tab !== 'ov
 
 const menuNav = (tab) => `<nav class="an-menu" aria-label="연구 분석 메뉴"><ul>${MENU.map((m) => `<li><a href="${analysisHref(m.id)}"${m.id === tab ? ' class="is-on" aria-current="page"' : ''}>${escapeHtml(m.label)}</a></li>`).join('')}</ul></nav>`;
 
-/** 채점자끼리 얼마나 같은지 */
-function raterSection(items) {
-  const r = raterPairs(items);
-  return `<section class="panel" aria-labelledby="pa-raters">
-    <h2 id="pa-raters" class="section-title">채점자 간 일치도</h2>
-    <p class="meta">두 채점자가 모두 채점을 끝낸 증명만 비교합니다. 채점한 수는 ${r.counts.map((x) => `${escapeHtml(x.label)} ${x.n}개`).join(', ')}입니다.</p>
-    ${r.pairs.length ? r.pairs.map((p) => `<h3 class="grade-sub__title">${escapeHtml(p.a.label)}와 ${escapeHtml(p.b.label)} (${p.n}개)</h3>
-      ${table(['채점 기준', '점수가 같은 비율', '가중 카파'], p.criteria.map((c) => [c.title, c.exact == null ? '–' : `${Math.round(c.exact * 100)}%`, c.kappa == null ? '계산할 수 없음' : c.kappa.toFixed(2)]), `${p.a.label}와 ${p.b.label}의 일치도`)}
-      <p class="meta">합계가 같은 비율은 ${Math.round(p.exactTotal * 100)}%이고, 합계 차이의 평균(절댓값)은 ${fmt(p.meanDiff)}점입니다.</p>`).join('') : '<p class="empty-text">두 채점자가 모두 채점한 증명이 아직 없습니다.</p>'}
-    <p class="meta">같은 사람이 두 자리에서 채점했다면 채점자 간 일치도가 아니라 같은 사람의 채점이 얼마나 일관적인지를 뜻합니다(채점자 내 일치도). 채점자 1은 차시와 연구 번호를 보고 채점했으며 AI 채점을 봤을 수도 있습니다. 점수가 거의 모두 같으면 카파가 낮게 나오거나 계산되지 않을 수 있습니다.</p>
-  </section>`;
-}
-
-function qualitySection(items) {
-  const r = readingSummary(items);
-  const ai = aiAgreement(items);
-  const line = (x) => (x ? `${x.n}개 중 합계가 같은 것 ${x.same}개, 1점 이내 ${x.near}개, 평균 차이(AI − 선생님) ${signed(x.diff)}점` : '아직 없습니다');
-  return `<section class="panel" aria-labelledby="pa-quality">
-    <h2 id="pa-quality" class="section-title">판독과 AI 채점 살펴보기</h2>
-    <div class="an-charts">
-      ${barList({ title: `증명 판독 확인 결과 (채점한 ${r.n}개)`, rows: r.rows.map((x) => ({ label: x.label, value: x.count, sub: r.n ? `${Math.round((x.count / r.n) * 100)}%` : '' })), unit: '개', wide: true })}
-      <dl class="paper-facts"><div><dt>AI 제안과 확정한 점수</dt><dd>${line(ai.after)}</dd></div>
-        <div><dt>AI 제안과, 제안을 보기 전에 매긴 점수</dt><dd>${line(ai.before)}</dd></div></dl>
-    </div>
-    <p class="meta">AI 제안을 본 뒤 확정한 점수는 제안의 영향을 받았을 수 있습니다. AI가 얼마나 정확한지 보려면 제안을 보기 전에 매긴 점수와 비교하세요.</p>
-  </section>`;
-}
-
 // ── 한눈에 보기 ──
 function overview(all, items, view, usable) {
-  const card = (tab, tiles, line) => `<article class="panel an-card" aria-labelledby="ov-${tab}">
-      <div class="section-head"><h2 id="ov-${tab}" class="section-title">${escapeHtml(MENU.find((m) => m.id === tab).label)}</h2><a class="button button--ghost button--small" href="${analysisHref(tab)}">자세히 보기</a></div>
-      ${statTiles(tiles)}
-      ${line ? `<p class="meta">${line}</p>` : ''}
-    </article>`;
-  const graded = items.filter((i) => isGraded(i.id)).length;
-  const confirmed = items.filter((i) => isConfirmed(i.id)).length;
-  const pair = raterPairs(items).pairs[0];
   return `<div class="an-overview">
     ${surveyOverviewCard(paperStats('survey'), paperSurveys(), analysisHref('survey'))}
     ${scoreOverviewCard(items, view.source, analysisHref('score'))}
@@ -86,11 +46,7 @@ function overview(all, items, view, usable) {
     ${answerOverviewCard(all, view, usable, analysisHref('answers'))}
     ${chatOverviewCard(all, view, analysisHref('chat'))}
     ${openOverviewCard(all, view, usable, analysisHref('open'))}
-    ${card('quality', [
-      { label: '채점을 끝낸 증명', value: `${graded}개`, sub: `${items.length}개 중 (채점자 1)` },
-      { label: '답을 확인한 활동지', value: `${confirmed}개`, sub: `${items.length}개 중` },
-      { label: '두 채점자가 함께 채점', value: pair ? `${pair.n}개` : '0개', sub: pair ? `합계가 같은 비율 ${Math.round(pair.exactTotal * 100)}%` : '' },
-    ], '')}
+    ${qualityOverviewCard(all, view, analysisHref('quality'))}
   </div>`;
 }
 
@@ -106,7 +62,7 @@ const filterBar = (view, items) => {
 };
 
 // 메뉴를 옮겨도 고른 조건을 지킨다(이 탭에서만)
-const view = { klass: 'all', confirmed: false, source: 'r1', surveySet: 'all', openQ: PAPER_OPEN[0].id, openEdit: false, prop: 'all' };
+const view = { klass: 'all', confirmed: false, source: 'r1', surveySet: 'all', openQ: PAPER_OPEN[0].id, openEdit: false, prop: 'all', pair: 'r1-r2' };
 const run = { step: null, error: '' };
 
 /** 다시 그릴 때 펼쳐 둔 칸을 알아보는 이름(그래프마다 있는 "표로 보기"를 서로 구별한다) */
@@ -121,7 +77,6 @@ export function renderPaperAnalysis(root, [tabId] = []) {
       const items = all.filter((i) => view.klass === 'all' || String(Number(i.class)) === view.klass);
       const usable = (id) => !view.confirmed || isConfirmed(id);
       // 증명 점수, 반영 비율과 자기 진단: 명제 하나만 볼 수 있다(2026-12-02 사용자 요청)
-      const onProp = view.prop === 'all' ? items : items.filter((i) => i.prop === view.prop);
       const open = [...root.querySelectorAll('details[open]')].map(foldKey);
       const menu = MENU.find((m) => m.id === tab);
       const body = {
@@ -132,13 +87,13 @@ export function renderPaperAnalysis(root, [tabId] = []) {
         answers: () => answerSection(all, view, usable),
         open: () => openSection(all, view, run, usable),
         chat: () => chatSection(all, view),
-        quality: () => `${raterSection(items)}${qualitySection(items)}`,
+        quality: () => qualitySection(all, view),
       }[tab]();
       root.innerHTML = `<div class="page page--teacher page--analysis page--paper page--dash">
         ${paperChrome('analysis', '종이 활동지와 사전·사후 설문의 결과를 주제별로 봅니다. 관리자만 볼 수 있습니다.')}
         ${menuNav(tab)}
         <p class="an-lead">${escapeHtml(menu.lead)}</p>
-        ${['survey', 'score', 'reflect', 'answers', 'chat', 'open'].includes(tab) ? '' : filterBar(view, items)}
+        ${['survey', 'score', 'reflect', 'answers', 'chat', 'open', 'quality'].includes(tab) ? '' : filterBar(view, items)}
         ${body}
       </div>`;
       root.querySelectorAll('details').forEach((d) => { if (open.includes(foldKey(d))) d.open = true; });
@@ -223,6 +178,9 @@ export function renderPaperAnalysis(root, [tabId] = []) {
         downloadCsv((units ? answerUnitsCsv : answerCsv)(paperItems(), view, (id) => !view.confirmed || isConfirmed(id)), `수기연구-확신증명법체크-${units ? '증명별' : '결과표'}.csv`);
       } else if (action === 'chat-csv' || action === 'chat-students-csv') {
         downloadCsv((action === 'chat-students-csv' ? chatStudentsCsv : chatCsv)(paperItems(), view), `수기연구-AI대화-${action === 'chat-students-csv' ? '대화별' : '결과표'}.csv`);
+      } else if (action === 'quality-csv' || action === 'quality-recheck-csv') {
+        const recheck = action === 'quality-recheck-csv';
+        downloadCsv((recheck ? qualityRecheckCsv : qualityCsv)(paperItems(), view), `수기연구-채점품질-${recheck ? '다시볼증명' : '결과표'}.csv`);
       } else if (action === 'open-csv') {
         const q = openQuestion(view.openQ);
         const s = openSummary(paperItems(), q.id);

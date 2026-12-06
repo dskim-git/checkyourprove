@@ -229,7 +229,8 @@ export function heatTable({ head, rows, label }) {
 }
 
 /** 사전(가로) × 사후(세로) 점그림. 대각선 위의 점은 오른 학생. points: [{ x, y, label }] */
-export function pairPlot({ title, note = '', points, low = 1, high = 5, xName = '사전', yName = '사후', measure = '평균' }) {
+export function pairPlot({ title, note = '', points, low = 1, high = 5, xName = '사전', yName = '사후', measure = '평균', words = {} }) {
+  const w = { up: '오른 학생', down: '내린 학생', legend: ['오름', '같음', '내림'], change: '변화', ...words };
   const lowest = Math.min(...points.flatMap((p) => [p.x, p.y]));
   const min = Math.max(low, Math.floor(lowest * 2 - 0.2) / 2);
   const ticks = [];
@@ -246,7 +247,7 @@ export function pairPlot({ title, note = '', points, low = 1, high = 5, xName = 
     <div class="pairplot__plot">
       ${ticks.map((t) => `<span class="pairplot__h" style="bottom:${at(t)}" aria-hidden="true"><span>${t}</span></span><span class="pairplot__v" style="left:${at(t)}" aria-hidden="true"><span>${t}</span></span>`).join('')}
       <svg class="pairplot__diag" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="100" x2="100" y2="0" vector-effect="non-scaling-stroke"></line></svg>
-      <span class="pairplot__zone is-up" aria-hidden="true">↑ 오른 학생</span><span class="pairplot__zone is-down" aria-hidden="true">내린 학생 ↓</span>
+      <span class="pairplot__zone is-up" aria-hidden="true">↑ ${escapeHtml(w.up)}</span><span class="pairplot__zone is-down" aria-hidden="true">${escapeHtml(w.down)} ↓</span>
       ${spots.map((g) => {
         const p = g[0];
         const tip = `${xName} ${num(p.x)}, ${yName} ${num(p.y)}: ${g.map((x) => x.label).join(', ')}`;
@@ -259,9 +260,9 @@ export function pairPlot({ title, note = '', points, low = 1, high = 5, xName = 
   return figure({
     title,
     note,
-    legend: keys([['pair-key is-up', '오름'], ['pair-key is-same', '같음'], ['pair-key is-down', '내림']]),
+    legend: keys([['pair-key is-up', w.legend[0]], ['pair-key is-same', w.legend[1]], ['pair-key is-down', w.legend[2]]]),
     body,
-    table: foldTable('표로 보기', dashTable(['', xName, yName, '변화'], points.map((p) => ({ head: p.label, cells: [num(p.x), num(p.y), signedNum(p.y - p.x)] })), title)),
+    table: foldTable('표로 보기', dashTable(['', xName, yName, w.change], points.map((p) => ({ head: p.label, cells: [num(p.x), num(p.y), signedNum(p.y - p.x)] })), title)),
   });
 }
 
