@@ -4,12 +4,14 @@
 
 import { COPY_OPTIONS, paperProblem } from '../../data/paperStudy.js';
 import { toCsv } from '../../services/paperAnalysis.js';
+import { unitRows, studentRows } from '../../services/paperAnswerStats.js';
 import { chatDash, MESSAGE_LENGTH_BINS } from '../../services/paperChatStats.js';
+import { MEMO_THEMES, memoInsights } from '../../services/paperMemoStats.js';
 import { CHAT_TAGS } from '../../services/paperReflectStats.js';
 import { paperChats } from '../../state/paperStore.js';
-import { columns } from '../../ui/charts.js';
+import { columns, wordCloud } from '../../ui/charts.js';
 import { notice } from '../../ui/components.js';
-import { choiceChips, dashCard, dashTable, findings, glossary, jumpBar, rateBars, stackedBars } from '../../ui/dashboard.js';
+import { choiceChips, dashCard, dashTable, findings, glossary, jumpBar, rateBars, signedNum, stackedBars } from '../../ui/dashboard.js';
 import { escapeHtml } from '../../ui/dom.js';
 import { statementHtml } from '../../ui/mathText.js';
 
@@ -150,12 +152,88 @@ function copyCard(d) {
   });
 }
 
-function notesCard(d) {
+/** 메모 글에서 주제에 맞은 낱말을 표시한다(글은 escape해서 넣는다) */
+function marked(note, ids) {
+  const ranges = [];
+  MEMO_THEMES.filter((t) => ids.includes(t.id)).forEach((t) => { for (const m of String(note).matchAll(t.re)) ranges.push([m.index, m.index + m[0].length]); });
+  ranges.sort((x, y) => x[0] - y[0]);
+  const merged = ranges.reduce((acc, r) => {
+    const last = acc.at(-1);
+    if (last && r[0] <= last[1]) last[1] = Math.max(last[1], r[1]);
+    else acc.push([...r]);
+    return acc;
+  }, []);
+  let at = 0;
+  let html = '';
+  merged.forEach(([from, to]) => {
+    html += `${escapeHtml(note.slice(at, from))}<mark class="memo-mark">${escapeHtml(note.slice(from, to))}</mark>`;
+    at = to;
+  });
+  return html + escapeHtml(note.slice(at));
+}
+
+const themeChips = (ids) => ids.map((id) => `<span class="tag">${escapeHtml(MEMO_THEMES.find((t) => t.id === id)?.label ?? id)}</span>`).join(' ');
+
+function memoData(all, view, d) {
+  const items = all.filter((i) => view.klass === 'all' || String(Number(i.class)) === view.klass);
+  return memoInsights(d, studentRows(unitRows(items, 'r1', () => true)));
+}
+
+const diffText = (o) => {
+  if (o.diff == null) return '–';
+  const range = o.lo == null ? `<span class="dz-sub">학생 적음(${o.na}·${o.nb}명)</span>` : `<span class="dz-sub">${signedNum(o.lo, o.digits)} ~ ${signedNum(o.hi, o.digits)}</span>`;
+  return `<b>${signedNum(o.diff, o.digits)}</b>${range}`;
+};
+
+function overlookedHtml(m) {
+  if (!m.overlooked.length) return '';
+  return `<h3 class="grade-sub__title">메모는 없지만 숫자로 특이한 대화 (${m.overlooked.length}개)</h3>
+    ${dashTable(['연구 번호', '학생이 보낸 말', '눈여겨볼 점'], m.overlooked.map((x) => ({ head: x.code, cells: [`${x.turns}개`, `<span class="dash-wrap">${escapeHtml(x.reasons.join(' · '))}</span>`] })), '메모가 없지만 특이한 대화').replace(/<th scope="row">(P\d\d)<\/th>/g, '<th scope="row"><a href="#/admin/paper/chats/$1">$1</a></th>')}
+    <p class="meta">확인한 대화 가운데 메모가 없는 대화에서, 눈여겨볼 태그가 붙었거나 말이 아주 많거나 한 개뿐이거나(말 ${m.cutoff}개 이상), 대화에 없는 증명을 옮겨 적은 대화입니다. 메모를 남길지 판단하는 참고용입니다.</p>`;
+}
+
+function notesCard(d, m) {
+  if (!m.n) {
+    return dashCard({
+      id: 'ch-notes',
+      question: '대화 메모에서 읽은 특이점은?',
+      answer: d.n ? '대화 메모가 아직 없습니다. 특징이 있는 대화에 메모를 남기면, 그 대화가 숫자로도 다른지와 메모의 주제를 여기서 볼 수 있습니다.' : '',
+      body: overlookedHtml(m),
+    });
+  }
+  const c = m.compare;
+  const top = m.themes[0];
+  const pctText = (x) => (x.n ? `${Math.round((x.k / x.n) * 100)}%` : '–');
+  const answer = `메모가 있는 대화는 ${m.n}개(전체의 ${Math.round((m.share ?? 0) * 100)}%)입니다. ${top ? `메모에 가장 많이 나온 주제는 「${top.label}」(${top.memos.length}개)입니다. ` : ''}확인한 대화에서 학생 태그가 붙은 비율은 메모가 있는 대화 ${pctText(c.anyTag[0])}(${c.anyTag[0].k}/${c.anyTag[0].n}), 없는 대화 ${pctText(c.anyTag[1])}(${c.anyTag[1].k}/${c.anyTag[1].n})이고, 학생이 보낸 말은 중앙값 ${c.turns[0] ?? '–'}개 대 ${c.turns[1] ?? '–'}개입니다.`;
+  const compareRows = [
+    { label: '학생 태그가 하나라도 붙음', sub: '확인한 대화', values: { a: c.anyTag[0], b: c.anyTag[1] } },
+    ...c.tags.filter((t) => d.tagRows.find((x) => x.id === t.id)?.scope === 'student').map((t) => ({ label: t.label, sub: '확인한 대화', values: { a: t.with, b: t.without } })),
+    { label: '31자가 넘는 긴 말을 보냄', sub: '모든 대화', values: { a: c.longMessage[0], b: c.longMessage[1] } },
+    ...c.copies.map((o) => ({ label: `옮겨 적은 방법: ${o.label}`, sub: '비교한 증명', values: { a: o.with, b: o.without } })),
+  ];
+  const cloud = m.words.length ? `<figure class="chart dz"><figcaption class="chart__head"><span class="chart__title">메모에 많이 나온 낱말</span></figcaption>
+      <p class="meta">조사를 떼고 흔한 말을 빼고 센 낱말입니다.</p>
+      ${m.n >= 3 ? wordCloud({ words: m.words.slice(0, 30), empty: '셀 낱말이 없습니다.' }) : ''}
+      <details class="chart-table"><summary>표로 보기</summary>${dashTable(['낱말', '나온 횟수', '나온 메모 수'], m.words.slice(0, 20).map((w) => ({ head: w.word, cells: [`${w.count}번`, `${w.docs}개`] })), '메모의 낱말')}</details></figure>` : '';
+  const memoRow = (x) => ({ head: x.code, cells: [`<span class="dash-wrap">${marked(x.note, x.themes)}</span>`, themeChips(x.themes) || '–', `${x.turns}개`, x.tags == null ? '확인 전' : x.tags.length ? escapeHtml(x.tags.join(', ')) : '없음', escapeHtml(x.copy.join(', ') || '–'), x.pct == null ? '–' : `${Math.round(x.pct)}%`, x.improve == null ? '–' : signedNum(x.improve, 1)] });
   return dashCard({
     id: 'ch-notes',
-    question: '대화 메모에는 무엇을 적었나?',
-    answer: d.notes.length ? `메모가 있는 대화는 ${d.notes.length}개입니다. 연구 번호를 누르면 그 대화로 갑니다.` : '대화 메모가 아직 없습니다.',
-    body: d.notes.length ? `<ul class="an-open-list">${d.notes.map((x) => `<li><span>${chatLink(x.code)}</span><span class="meta">${escapeHtml(x.note)}</span></li>`).join('')}</ul>` : '',
+    question: '대화 메모에서 읽은 특이점은?',
+    answer,
+    body: `${m.themes.length ? rateBars({ title: '메모에 많이 나온 주제', note: '메모의 낱말로 찾은 주제(초안)입니다. 한 메모가 여러 주제에 들 수 있어 비율을 더하면 100%를 넘을 수 있습니다.', series: [{ key: 'v', label: '그 주제가 나온 메모', tone: 'a' }], rows: m.themes.map((t) => ({ label: t.label, sub: t.desc, values: { v: { k: t.memos.length, n: m.n } } })) }) : notice('eye', '낱말 규칙으로 찾은 주제가 없습니다', '메모의 낱말이 정해 둔 주제와 맞지 않았습니다. 아래에서 메모를 직접 읽어 보세요.')}
+      <div class="open-groups">${m.themes.map((t) => `<details class="ref-card open-group"><summary><span>${escapeHtml(t.label)}</span><span class="num">${t.memos.length}개</span></summary>
+        <ul class="open-answers">${t.memos.map((x) => `<li><span class="open-answer__who">${chatLink(x.code)}<span class="meta">말 ${x.turns}개</span></span><span class="open-answer__text">${marked(x.note, [t.id])}</span></li>`).join('')}</ul></details>`).join('')}
+        ${m.unthemed.length ? `<details class="ref-card open-group"><summary><span>어느 주제에도 들지 않은 메모</span><span class="num">${m.unthemed.length}개</span></summary>
+          <ul class="open-answers">${m.unthemed.map((x) => `<li><span class="open-answer__who">${chatLink(x.code)}<span class="meta">말 ${x.turns}개</span></span><span class="open-answer__text">${escapeHtml(x.note)}</span></li>`).join('')}</ul></details>` : ''}
+      </div>
+      ${compareRows.some((r) => r.values.a.n + r.values.b.n) ? rateBars({ title: '메모가 있는 대화와 없는 대화는 숫자로도 달랐나?', note: `메모가 있는 대화 ${c.nWith}개(확인한 ${c.doneWith}개), 없는 대화 ${c.nWithout}개(확인한 ${c.doneWithout}개)입니다. 태그와 옮겨 적은 방법은 확인한 대화만 셉니다.`, series: [{ key: 'a', label: '메모가 있는 대화', tone: 'a' }, { key: 'b', label: '메모가 없는 대화', tone: 'b' }], rows: compareRows.filter((r) => r.values.a.n + r.values.b.n) }) : ''}
+      ${dashTable(['점수·반영 비율', '메모 있음(평균)', '메모 없음(평균)', '차이 [95% 구간]'], c.outcomes.map((o) => ({ head: o.label, cells: [Number.isFinite(o.mean[0]) ? o.mean[0].toFixed(o.digits) : '–', Number.isFinite(o.mean[1]) ? o.mean[1].toFixed(o.digits) : '–', diffText(o)] })), '메모가 있는 대화와 없는 대화의 점수')}
+      ${cloud}
+      <details class="disclosure"><summary>메모와 그 대화의 숫자를 나란히 (${m.n}개)</summary>
+        ${dashTable(['연구 번호', '메모(맞은 낱말 표시)', '주제', '학생의 말', '태그', '옮겨 적은 방법', '나의 답변 비율', '점수 향상'], m.memos.map(memoRow), '메모와 대화의 숫자').replace(/<th scope="row">(P\d\d)<\/th>/g, '<th scope="row"><a href="#/admin/paper/chats/$1">$1</a></th>')}
+        <p class="meta">연구 번호를 누르면 대화 확인 화면으로 갑니다. 반영 비율과 점수 향상은 그 학생의 평균입니다(채점자 1의 점수).</p></details>
+      ${overlookedHtml(m)}
+      <p class="meta">주제는 메모의 낱말로 찾은 초안이라 "의심 없이"처럼 부정하는 말도 맞은 것으로 셉니다. 표시된 낱말을 보며 메모를 직접 읽고 판단하세요. 메모는 특징이 있는 대화에 남기는 것이어서 메모가 있다는 것 자체가 선택된 결과이고, 대화가 적어 숫자 차이는 크게 흔들립니다.</p>`,
   });
 }
 
@@ -178,6 +256,8 @@ function terms(d) {
     { name: '증명 단위(대화 × 명제)', mean: '한 대화는 명제 1~3을 모두 다룰 수 있어, 명제마다 다룬 말을 모아 하나로 봅니다.', read: '한 말이 여러 명제를 다루면 명제마다 셉니다.', here: '' },
     { name: '옮겨 적은 방법', mean: '2차시 활동지에 옮겨 적은 증명을 MIZOU 대화의 AI 답과 견주어 선생님이 고른 결과입니다(거의 그대로, 줄여서, 고쳐서, 대화에 없는 증명 등).', read: '여기서는 선택한 방법의 분포와, 그 선택이 글의 겹침과 맞는지만 봅니다.', here: '' },
     { name: 'AI 답과 겹침', mean: '옮겨 적은 증명의 연속한 두 글자 묶음(문자 이름은 무시) 가운데 가장 비슷한 AI 답에도 있는 비율입니다.', read: '높을수록 AI 답과 글이 비슷합니다. 같은 식을 쓰면 높아지므로 베꼈다는 뜻은 아닙니다.', here: '' },
+    { name: '대화 메모', mean: '선생님이 대화를 보고 직접 적은 관찰입니다. 보통 특징이 있는 대화에 남깁니다.', read: '메모의 낱말로 주제를 찾은 것은 초안이며, 메모가 있는 대화와 없는 대화의 숫자 차이는 "특징이 있어 메모를 남긴 대화"라는 선택의 결과라 원인을 뜻하지 않습니다.', here: '' },
+    { name: '메모는 없지만 특이한 대화', mean: '확인한 대화 가운데 메모가 없는데 눈여겨볼 태그(전체 증명 요구, 짧게 해 달라는 요청, 목적과 무관한 사용, AI 오류 지적, AI 주장에 끌려감)가 붙었거나 말이 아주 많거나 한 개뿐인 대화입니다.', read: '메모를 남길 대화를 놓치지 않았는지 살피는 참고용입니다.', here: '' },
     { name: '확인한 대화', mean: '선생님이 말마다 다룬 명제를 확인하고 태그를 붙인 뒤 "대화 확인 끝내고 다음"을 눌러 끝낸 대화입니다.', read: '확인 전 대화는 태그와 옮겨 적은 방법에서 빠집니다.', here: `${d.done}/${d.n}개를 확인했습니다.` },
   ];
 }
@@ -187,6 +267,7 @@ const CAUTION = '대화에는 시각과 사용한 AI 모델 기록이 없고, �
 /** AI 대화 분석 탭 */
 export function chatSection(all, view) {
   const d = chatData(all, view);
+  const m = memoData(all, view, d);
   const title = `<h2 id="pa-chat" class="visually-hidden">AI 대화 분석${view.prop === 'all' ? '' : `, 명제 ${view.prop}`}</h2>`;
   if (!d.n) return `<div class="dash">${title}${toolbar(view)}${notice('eye', '올린 AI 대화가 없습니다', '반 조건을 바꿔 보세요.')}</div>`;
   return `<div class="dash">${title}
@@ -195,12 +276,12 @@ export function chatSection(all, view) {
     ${d.done < d.n ? notice('warn', `확인을 끝낸 대화는 ${d.done}개입니다`, '태그와 옮겨 적은 방법은 확인을 끝낸 대화만 셉니다. 나머지를 확인하면 결과가 바뀝니다.') : ''}
     ${highlights(d)}
     ${qualityBox(d)}
-    ${jumpBar([['ch-use', '대화의 모습'], ['ch-tags', '태그'], ['ch-ai', 'AI의 오류'], ['ch-copy', '옮겨 적은 방법'], ['ch-notes', '메모'], ['ch-students', '대화별'], ['ch-terms', '용어 설명']])}
+    ${jumpBar([['ch-use', '대화의 모습'], ['ch-tags', '태그'], ['ch-ai', 'AI의 오류'], ['ch-copy', '옮겨 적은 방법'], ['ch-notes', '메모에서 읽은 특이점'], ['ch-students', '대화별'], ['ch-terms', '용어 설명']])}
     ${useCard(d)}
     ${tagCard(d)}
     ${aiCard(d)}
     ${copyCard(d)}
-    ${notesCard(d)}
+    ${notesCard(d, m)}
     ${studentsCard(d)}
     ${notice('eye', '결과를 읽을 때 주의할 점', CAUTION)}
     ${glossary('ch-terms', '용어 설명: 이 숫자들은 무엇을 뜻하나요? (눌러서 열기·접기)', terms(d))}
@@ -213,11 +294,13 @@ export function chatOverviewCard(all, view, href) {
   const d = chatData(all, { ...view, prop: 'all' });
   if (!d.n) return `<article class="panel an-card an-card--wide" aria-labelledby="ov-chat">${head}<p class="empty-text">올린 AI 대화가 없습니다.</p></article>`;
   const e = d.errors;
+  const m = memoData(all, view, d);
   const bits = [
     headline(d),
     d.lengths.n ? `학생의 말은 중앙값 ${d.lengths.median}자로 짧고, ${pc(d.lengths.bins[0] / d.lengths.n)}가 10자 이하입니다.` : '',
     d.done ? `확인한 대화 ${d.done}개 중 학생 태그가 붙은 대화는 ${share(d.anyTag, d.done)}입니다.` : '선생님이 확인을 끝낸 대화가 아직 없습니다.',
     e.err ? `AI 답에 오류가 있다고 본 명제 ${e.err}개 중 학생이 짚은 것은 ${share(e.pointed.err.k, e.pointed.err.n)}입니다.` : '',
+    m.n ? `선생님의 메모가 있는 대화 ${m.n}개${m.themes[0] ? `에서 가장 많이 나온 주제는 「${m.themes[0].label}」(${m.themes[0].memos.length}개)` : ''}입니다.` : '',
   ].filter(Boolean).join(' ');
   const tags = d.tagRows.filter((t) => t.chats).sort((a, b) => b.chats - a.chats).slice(0, 5);
   return `<article class="panel an-card an-card--wide" aria-labelledby="ov-chat">${head}

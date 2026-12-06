@@ -309,3 +309,6 @@ body[data-view='wide']:has(.page--dash) { --app-width-wide: 1120px; }
 .ov-score .stage-trio__label { font-size: var(--text-xs); }
 .ov-score .stage-trio__arrow { font-size: var(--text-md); }
 @media (min-width: 56rem) { .ov-survey.ov-score { grid-template-columns: minmax(0, 19rem) minmax(0, 1fr); align-items: start; } }
+
+/* 대화 메모에서 주제에 맞은 낱말 */
+.memo-mark { padding: 0 var(--space-3xs); border-radius: 4px; background: var(--color-accent-soft); color: var(--color-ink); box-shadow: inset 0 -2px 0 var(--color-accent-deep); }
