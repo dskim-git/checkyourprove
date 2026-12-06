@@ -8,6 +8,7 @@
 //   paperRecordings/{id}   면담 녹음 정보(서버 함수만 쓰고 관리자가 읽음). 파일은 서버 함수로만 주고받는다
 //   paperSurveys/{P01}     학생별 사전·사후 설문 응답(올리는 도구만 쓰고 관리자가 읽음)
 //   paperStats/{name}  설문 통계(올리는 도구만 쓰고 관리자가 읽음)
+//   paperRoster/{P01}  학번·이름 대응표(2026-12-06 사용자 결정, 올리는 도구만 쓰고 관리자가 읽음). 면담 화면에서만 보여 준다
 //   손글씨 이미지: Storage paper/{id}.jpg. 보안 규칙으로 모두 막고, 서버 함수 api/paper.js가 관리자에게만 준다.
 
 import { collection, doc, getDocs, onSnapshot, setDoc } from 'firebase/firestore';
@@ -39,12 +40,15 @@ export function startPaperSync({ db, uid, api }) {
   setPaperBackend({
     load: async () => {
       try {
-        const [items, stats, chats, surveys] = await Promise.all([getDocs(collection(db, 'paperItems')), getDocs(collection(db, 'paperStats')), getDocs(collection(db, 'paperChats')), getDocs(collection(db, 'paperSurveys')), listenReviews(db)]);
+        // 대응표는 받지 못해도(규칙 게시 전 등) 다른 수기 자료는 그대로 연다
+        const roster = getDocs(collection(db, 'paperRoster')).then((s) => s.docs.map((d) => ({ ...d.data(), id: d.id })), (error) => { console.warn('[firestore] 수기 연구 paperRoster', error?.code); return []; });
+        const [items, stats, chats, surveys, names] = await Promise.all([getDocs(collection(db, 'paperItems')), getDocs(collection(db, 'paperStats')), getDocs(collection(db, 'paperChats')), getDocs(collection(db, 'paperSurveys')), roster, listenReviews(db)]);
         if (items.empty) throw new Error(items.metadata.fromCache ? '자료를 받지 못했어요. 인터넷 연결을 확인해 주세요.' : '아직 올린 수기 자료가 없어요.');
         return {
           items: items.docs.map((d) => ({ ...d.data(), id: d.id })),
           chats: chats.docs.map((d) => ({ ...d.data(), id: d.id })),
           surveys: surveys.docs.map((d) => ({ ...d.data(), id: d.id })),
+          roster: names,
           stats: Object.fromEntries(stats.docs.map((d) => [d.id, d.data()])),
         };
       } catch (error) {

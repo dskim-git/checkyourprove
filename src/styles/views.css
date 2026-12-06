@@ -1587,8 +1587,6 @@ button.pc-in:focus-visible { outline: 3px solid var(--color-focus); outline-offs
 .paper-matrix th .iv-who { display: block; width: max-content; margin: var(--space-3xs) 0 0; }
 .iv-roster { display: grid; gap: var(--space-2xs); padding: var(--space-sm) var(--space-md); border-radius: var(--radius-stock); background: var(--color-paper-2); }
 .iv-roster__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs) var(--space-sm); }
-.iv-roster__pick { position: relative; cursor: pointer; }
-.iv-roster__pick:focus-within { outline: 3px solid var(--color-focus); outline-offset: 2px; }
 .iv-rules li { display: grid; gap: var(--space-3xs); }
 .iv-rules__why { display: block; }
 .paper-matrix caption { padding: var(--space-xs) 0; text-align: left; }

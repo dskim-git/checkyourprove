@@ -1,8 +1,8 @@
 // 관리자 > 수기 연구 > 면담 (#/admin/paper/interviews, /interviews/P01)
 // 후보는 추천만 하고 선정은 선생님이 한다. 기준값은 앱 수업의 면담과 같다(관리자 설정 > 연구 도구).
 // 자료가 없거나 채점 전이라 판단하지 못한 학생은 "해당 없음"과 나누어 보여 준다.
-// 2026-12-06: 연구 결과로 더한 유형 7~13(data/interview.js PAPER_INTERVIEW_TYPES)을 함께 판정하고, 관리자가 고른 대응표 CSV로
-// 학번·이름을 보여 준다(state/paperRoster.js, 이 창의 메모리에만 있음).
+// 2026-12-06: 연구 결과로 더한 유형 7~13(data/interview.js PAPER_INTERVIEW_TYPES)을 함께 판정하고, 서버의 대응표(paperRoster, 관리자만 읽음)로
+// 연구 번호 옆에 학번·이름을 보여 준다(state/paperRoster.js). 이 창에서 잠시 가릴 수 있다.
 
 import { INTERVIEW_TYPES, PAPER_EXTRA_THRESHOLDS, PAPER_INTERVIEW_TYPES } from '../../data/interview.js';
 import { MATCH_STATES, paperInterviewCsv, paperMatches, paperQuestions, PENDING_REASONS } from '../../services/paperInterview.js';
@@ -13,7 +13,7 @@ import {
   deletePaperRecording, listPaperRecordings, openPaperRecording, paperRecordingsInMemory, paperUploading, retryPaperUploads, savePaperRecording,
 } from '../../state/paperRecordings.js';
 import { flushPaper, hasUnsavedPaper, onPaperChange, paperCodes, paperSaveState } from '../../state/paperStore.js';
-import { closeRoster, onRosterChange, openRosterFile, rosterInfo, rosterOf } from '../../state/paperRoster.js';
+import { onRosterChange, rosterHidden, rosterOf, rosterSize, setRosterHidden } from '../../state/paperRoster.js';
 import { recordingFileName } from '../../state/recordingStore.js';
 import { bindChartTips, statTiles } from '../../ui/charts.js';
 import { breadcrumb, renderNotFound } from '../../ui/components.js';
@@ -33,21 +33,21 @@ const AUTO_TYPES = [...BASE_TYPES, ...EXTRA_TYPES];
 const FORM_TYPES = [...BASE_TYPES, ...EXTRA_TYPES, ...INTERVIEW_TYPES.filter((t) => t.id === 't6')];
 const X = PAPER_EXTRA_THRESHOLDS;
 
-/** 대응표를 열었을 때만 보이는 학번·이름(이 창의 메모리에만 있음) */
+/** 서버의 대응표에서 찾은 학번·이름(가리면 보이지 않음) */
 const who = (code) => {
   const r = rosterOf(code);
   return r ? `<span class="iv-who">${escapeHtml([r.sid, r.name].filter(Boolean).join(' '))}</span>` : '';
 };
-let rosterMsg = '';
+const showNames = () => rosterSize() > 0 && !rosterHidden();
 function rosterPanel() {
-  const info = rosterInfo();
+  const n = rosterSize();
+  if (!n) return '<p class="meta" data-roster>학번·이름 대응표를 아직 받지 못했습니다. 올리면 연구 번호 옆에 학번과 이름이 보입니다.</p>';
   return `<div class="iv-roster" data-roster>
     <div class="iv-roster__row">
-      <label class="button button--secondary button--small iv-roster__pick"><input type="file" name="roster" accept=".csv,text/csv" class="visually-hidden">${info ? '다른 대응표 열기' : '학번·이름 대응표 열기'}</label>
-      ${info ? `<button type="button" class="button button--ghost button--small" data-action="roster-close">학번·이름 숨기기</button>` : ''}
-      <span class="meta" role="status">${escapeHtml(rosterMsg || (info ? `${info.fileName}: ${info.n}명의 학번${info.names ? '·이름' : ''}을 보여 줍니다.` : '대응표를 열면 연구 번호 옆에 학번과 이름이 보입니다.'))}</span>
+      <button type="button" class="button button--secondary button--small" data-action="roster-toggle" aria-pressed="${rosterHidden() ? 'true' : 'false'}">${rosterHidden() ? '학번·이름 보이기' : '학번·이름 가리기'}</button>
+      <span class="meta" role="status">${rosterHidden() ? '이 창에서 학번·이름을 가렸습니다.' : `연구 번호 옆에 ${n}명의 학번·이름을 보여 줍니다.`}</span>
     </div>
-    <p class="meta">이 컴퓨터의 대응표 CSV(첫 줄: 학번, 이름, 연구번호)를 고르세요. 파일은 이 창의 메모리에서만 읽고 서버에 올리거나 저장하지 않으며, 새로 고치거나 창을 닫으면 사라집니다. 면담 기록 CSV에는 학번·이름을 넣지 않습니다.</p>
+    <p class="meta">학번·이름은 관리자만 볼 수 있고 면담 화면에만 나옵니다. 면담 기록 CSV와 연구 분석에는 넣지 않습니다. 다른 사람과 화면을 함께 볼 때는 가려 주세요.</p>
   </div>`;
 }
 
@@ -130,11 +130,11 @@ export function renderPaperInterviews(root) {
           <div class="section-head"><h2 id="pi-chosen" class="section-title">면담 대상 (${chosen.length}명)</h2>
             <button type="button" class="button button--secondary button--small" data-action="csv"${everyone.some((r) => paperSelection(r.code) || paperRecord(r.code)) ? '' : ' disabled'}>면담 기록 CSV</button></div>
           ${chosen.length ? `<div class="table-wrap" role="region" aria-labelledby="pi-chosen" tabindex="0"><table class="data-table grade-table">
-            <thead><tr><th scope="col">연구 번호</th>${rosterInfo() ? '<th scope="col">학번·이름</th>' : ''}<th scope="col">반</th><th scope="col">고른 유형</th><th scope="col">상태</th><th scope="col">면담 일시</th><th scope="col">면담 동의</th><th scope="col">질문 메모</th><th scope="col">정하기</th></tr></thead>
+            <thead><tr><th scope="col">연구 번호</th>${showNames() ? '<th scope="col">학번·이름</th>' : ''}<th scope="col">반</th><th scope="col">고른 유형</th><th scope="col">상태</th><th scope="col">면담 일시</th><th scope="col">면담 동의</th><th scope="col">질문 메모</th><th scope="col">정하기</th></tr></thead>
             <tbody>${chosen.map((r) => {
               const rec = paperRecord(r.code);
               const qs = rec?.questions ?? [];
-              return `<tr><th scope="row" class="num"><a href="${interviewHref(r.code)}">${r.code}</a></th>${rosterInfo() ? `<td>${who(r.code) || '<span class="meta">대응표에 없음</span>'}</td>` : ''}<td>${r.klass}반</td>
+              return `<tr><th scope="row" class="num"><a href="${interviewHref(r.code)}">${r.code}</a></th>${showNames() ? `<td>${who(r.code) || '<span class="meta">대응표에 없음</span>'}</td>` : ''}<td>${r.klass}반</td>
                 <td><span class="tag-chips">${paperSelection(r.code).types.map((t) => typeChip(t)).join('')}</span></td><td>${statusChip(rec)}</td>
                 <td>${rec?.scheduledAt ? escapeHtml(rec.scheduledAt.replace('T', ' ')) : '–'}</td><td>${escapeHtml(consentSummary(rec))}</td>
                 <td class="num">${rec ? `${qs.filter((q) => String(q.answer ?? '').trim()).length} / ${qs.length}` : '–'}</td>
@@ -189,18 +189,6 @@ export function renderPaperInterviews(root) {
       window.scrollTo(0, y);
     };
     const onChange = (event) => {
-      if (event.target.name === 'roster') {
-        const file = event.target.files?.[0];
-        openRosterFile(file).then((r) => {
-          rosterMsg = r.error ? `열지 못했습니다: ${r.error}` : '';
-          redraw();
-          root.querySelector('[name="roster"]')?.focus({ preventScroll: true });
-        }, () => {
-          rosterMsg = '파일을 읽지 못했습니다.';
-          redraw();
-        });
-        return;
-      }
       const name = handleViewChange(event) ?? (event.target.name === 'typeFilter' ? 'typeFilter' : null);
       if (!name) return;
       if (name === 'typeFilter') filter = event.target.value;
@@ -213,10 +201,9 @@ export function renderPaperInterviews(root) {
         unselectPaper(code);
         flushPaper();
       }
-      if (event.target.closest('[data-action="roster-close"]')) {
-        rosterMsg = '';
-        closeRoster();
-        root.querySelector('[name="roster"]')?.focus({ preventScroll: true });
+      if (event.target.closest('[data-action="roster-toggle"]')) {
+        setRosterHidden(!rosterHidden());
+        root.querySelector('[data-action="roster-toggle"]')?.focus({ preventScroll: true });
       }
       if (event.target.closest('[data-action="csv"]')) {
         downloadCsv(paperInterviewCsv(studentSummaries(studentView().source).map((s) => ({ code: s.code, klass: s.klass, selection: paperSelection(s.code), record: paperRecord(s.code) }))

@@ -10,6 +10,7 @@
 //   open    서술 답 묶음 { groups: [{ id, label, desc }], assign: { 항목 id: 묶음 id }, keys: { 항목 id: 글 확인값 }, ai, editedAt }. id = 1-note (services/paperOpen.js)
 //   surveys 학생별 사전·사후 설문 { code, class, pre: [20개] | null, post, resubmitted }: 바꾸지 않음
 //   stats   설문 통계처럼 미리 계산한 값(학생별 응답은 넣지 않음)
+//   roster  학번·이름 대응표 { code, sid, name }(2026-12-06 사용자 결정, 면담 화면에서 학생을 알아보는 데만 씀): 바꾸지 않음. 받지 못해도 다른 자료는 그대로 쓴다
 // 수기 화면을 열 때만 받는다. 고친 값은 잠시 모았다가 바뀐 칸만 쓴다.
 
 import { DEFAULT_RUBRIC } from '../data/rubric.js';
@@ -23,6 +24,7 @@ const emptyTables = () => ({ reviews: new Map(), ratings: new Map(), chatReviews
 let tables = emptyTables();
 let chats = new Map();
 let surveys = new Map();
+let roster = new Map();
 let stats = {};
 let saveState = 'idle'; // idle | saving | saved | error
 let timer = null;
@@ -39,7 +41,7 @@ export function onPaperChange(fn) {
   return () => listeners.delete(fn);
 }
 
-/** { load() → { items, stats, chats, surveys }, recordingApi(동작, 값) → Promise, save(표, id, fields) → Promise, image(id) → Promise<{ main, mark }>, blindImage(id) → Promise<주소> } */
+/** { load() → { items, stats, chats, surveys, roster }, recordingApi(동작, 값) → Promise, save(표, id, fields) → Promise, image(id) → Promise<{ main, mark }>, blindImage(id) → Promise<주소> } */
 export function setPaperBackend(next) {
   clearTimeout(timer);
   session += 1;
@@ -49,6 +51,7 @@ export function setPaperBackend(next) {
   tables = emptyTables();
   chats = new Map();
   surveys = new Map();
+  roster = new Map();
   stats = {};
   saveState = 'idle';
   dirty.clear();
@@ -71,6 +74,7 @@ export function loadPaper() {
     stats = data.stats ?? {};
     chats = new Map((data.chats ?? []).map((c) => [c.id, c]));
     surveys = new Map((data.surveys ?? []).map((x) => [x.id, x]));
+    roster = new Map((data.roster ?? []).map((x) => [x.id, { sid: String(x.sid ?? ''), name: String(x.name ?? '') }]));
     emit();
   }).catch((error) => {
     if (backend === mine) loading = null;
@@ -113,6 +117,9 @@ export const chatReview = (code) => tables.chatReviews.get(code) ?? {};
 export const chatProps = (code, i) => chatReview(code).props?.[i] ?? chats.get(code)?.messages[i]?.props ?? [];
 export const paperSurvey = (code) => surveys.get(code) ?? null;
 export const paperSurveys = () => [...surveys.values()];
+/** 연구 번호의 학번·이름(서버의 대응표). 없으면 null */
+export const paperRosterEntry = (code) => roster.get(code) ?? null;
+export const paperRosterSize = () => roster.size;
 export const paperCodes = () => [...new Set([...items.values()].map((i) => i.code))].sort();
 export const paperInterview = (code) => tables.interviews.get(code) ?? null;
 export const recordingRow = (id) => tables.recordings.get(id) ?? null;
