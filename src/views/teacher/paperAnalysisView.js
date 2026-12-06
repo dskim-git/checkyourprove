@@ -5,28 +5,23 @@
 // 서술 답은 AI가 비슷한 뜻끼리 묶고 관리자가 고친다(services/paperOpen.js). 낱말 빈도는 워드클라우드로 본다.
 // 고른 메뉴 밖의 조건(반, 점수 출처, 확인한 답만, 명제, 질문)은 메뉴를 옮겨도 이 탭에 남는다.
 
-import { PAPER_METHODS, PAPER_OPEN, PAPER_SOURCES, PAPER_STAGES } from '../../data/paperStudy.js';
-import { aiAgreement, answerSummary, raterPairs, readingSummary, toCsv } from '../../services/paperAnalysis.js';
+import { PAPER_OPEN, PAPER_SOURCES } from '../../data/paperStudy.js';
+import { aiAgreement, raterPairs, readingSummary, toCsv } from '../../services/paperAnalysis.js';
 import { addGroup, groupOf, groupOpenAnswers, moveAnswer, openQuestion, openSummary, removeGroup, renameGroup } from '../../services/paperOpen.js';
 import { flushPaper, isConfirmed, isGraded, paperItems, paperSaveState, paperStats, paperSurveys } from '../../state/paperStore.js';
-import { barList, bindChartTips, columns, dotPlot, statTiles, wordCloud } from '../../ui/charts.js';
+import { barList, bindChartTips, statTiles, wordCloud } from '../../ui/charts.js';
 import { notice } from '../../ui/components.js';
 import { handleJump } from '../../ui/dashboard.js';
 import { escapeHtml } from '../../ui/dom.js';
 import { downloadCsv, paperChrome, reviewHref, SAVE_TEXT, withPaper } from './paperParts.js';
 import { scoreCsv, scoreOverviewCard, scoreSection, scoreStudentsCsv } from './paperScoreView.js';
+import { answerCsv, answerOverviewCard, answerSection, answerUnitsCsv } from './paperAnswerView.js';
 import { reflectCsv, reflectOverviewCard, reflectSection, reflectStudentsCsv } from './paperReflectView.js';
 import { surveyCsv, surveyOverviewCard, surveySection } from './paperSurveyView.js';
 
 const fmt = (v, d = 1) => (v == null ? '–' : Number(v).toFixed(d));
 const signed = (v, d = 1) => (v == null ? '–' : `${v > 0 ? '+' : ''}${Number(v).toFixed(d)}`);
-const percent = (v) => (v == null ? '–' : `${Math.round(v * 10)}%`);
 const share = (n, d) => (d ? `${Math.round((n / d) * 100)}%` : '–');
-const SERIES = [
-  { key: 1, label: '1차시 나의 증명', short: '나', cls: 'mine' },
-  { key: 2, label: '2차시 AI의 증명', short: 'AI', cls: 'ai' },
-  { key: 3, label: '3차시 최종 증명', short: '최종', cls: 'final' },
-];
 const table = (head, rows, label) => `<div class="table-wrap" role="region" aria-label="${escapeHtml(label)}" tabindex="0"><table class="data-table data-table--compact">
   <thead><tr>${head.map((h) => `<th scope="col">${escapeHtml(h)}</th>`).join('')}</tr></thead>
   <tbody>${rows.map(([first, ...rest]) => `<tr><th scope="row">${escapeHtml(first)}</th>${rest.map((c) => `<td class="num">${escapeHtml(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
@@ -37,47 +32,13 @@ const MENU = [
   { id: 'survey', label: '사전·사후 설문', lead: 'AI 리터러시 설문(20문항, 5점 척도)이 사전에서 사후로 어떻게 달라졌는지 봅니다. 위에서부터 핵심 결과, 질문별 그래프와 표, 용어 설명 순서입니다.' },
   { id: 'score', label: '증명 점수', lead: '1차시 나의 증명, 2차시 AI의 증명, 3차시 최종 증명의 점수가 어떻게 달라졌는지 봅니다. 위에서부터 핵심 결과, 질문별 그래프와 표, 용어 설명 순서입니다.' },
   { id: 'reflect', label: '반영 비율과 자기 진단', lead: '학생이 3차시에 표시한 나의 답변 비율과 보완할 점 체크가 점수, 실제 글, AI 대화 태그와 어떻게 이어지는지 봅니다. 위에서부터 핵심 결과, 질문별 그래프와 표, 용어 설명 순서입니다.' },
-  { id: 'answers', label: '확신·증명법·체크', lead: '학생이 활동지에 표시한 확신 정도, 보완할 점 체크, 반영 비율 분포, 체크한 증명 방법을 봅니다.' },
+  { id: 'answers', label: '확신·증명법·체크', lead: '학생이 활동지에 표시한 확신(별), 체크한 증명 방법, 보완할 점 체크가 차시마다 어떻게 달라졌고 점수·실제 증명법과 어떻게 이어지는지 봅니다. 위에서부터 핵심 결과, 질문별 그래프와 표, 용어 설명 순서입니다.' },
   { id: 'open', label: '서술 답', lead: '학생이 글로 쓴 답을 비슷한 뜻끼리 묶어 몇 명이 그렇게 답했는지 보고, 많이 나온 낱말을 워드클라우드로 봅니다.' },
   { id: 'quality', label: '채점 품질', lead: '채점자끼리 점수가 얼마나 같은지, 증명 판독이 맞았는지, AI 채점 제안이 확정 점수와 얼마나 같은지 봅니다.' },
 ];
 export const analysisHref = (tab) => `#/admin/paper/analysis${tab && tab !== 'overview' ? `/${tab}` : ''}`;
 
 const menuNav = (tab) => `<nav class="an-menu" aria-label="연구 분석 메뉴"><ul>${MENU.map((m) => `<li><a href="${analysisHref(m.id)}"${m.id === tab ? ' class="is-on" aria-current="page"' : ''}>${escapeHtml(m.label)}</a></li>`).join('')}</ul></nav>`;
-
-function answersSection(items, onlyConfirmed, prop) {
-  const a = answerSummary(items);
-  const m = a.methods.find((x) => x.prop === prop);
-  const cell = (c, count) => (c.n ? `${count}명 (${Math.round((count / c.n) * 100)}%)` : '–');
-  return `<section class="panel" aria-labelledby="pa-answers">
-    <h2 id="pa-answers" class="section-title">학생이 쓴 답</h2>
-    ${onlyConfirmed ? '' : notice('warn', '확인하지 않은 AI 판독이 들어 있습니다', '별과 반영 비율처럼 애매한 표시는 확인하면 값이 바뀔 수 있습니다. 논문이나 보고서에는 위에서 "확인한 답만"을 고른 결과를 쓰세요.')}
-    ${items.length ? `<div class="an-charts">
-      ${dotPlot({ title: '명제별 확신 정도 (별 1~5개)', note: '표시하지 않은 답은 빼고 평균을 냈습니다. 차시마다 답한 학생이 조금씩 다릅니다.', rows: a.confidence.map((c) => ({ label: `명제 ${c.prop}`, values: c.values })), min: 1, max: 5, ticks: [1, 2, 3, 4, 5], unit: '개', series: SERIES, digits: 2, missing: '답 없음' })}
-      ${barList({ title: `내 증명에서 보완할 점으로 체크한 것 (3차시 답 ${a.checks.n}개)`, rows: a.checks.rows.map((r) => ({ label: r.label, value: r.count, sub: a.checks.n ? `${Math.round((r.count / a.checks.n) * 100)}%` : '' })), unit: '개', wide: true })}
-    </div>
-    <p class="meta">확신 정도의 답 수: ${a.confidence.map((c) => `명제 ${c.prop}(${PAPER_STAGES.map((s) => `${s.short} ${c.cells[s.n].n}개`).join(', ')})`).join(', ')}. 보완할 점은 여러 개를 고를 수 있고, 아무것도 체크하지 않은 답은 ${a.checks.empty}개입니다.</p>
-    <h3 class="grade-sub__title">반영 비율 (3차시)</h3>
-    ${statTiles([
-      { label: '나의 답변 비율 평균', value: percent(a.ratio.average.mean), sub: `학생 ${a.ratio.average.n}명, 학생별로 평균을 낸 뒤 평균` },
-      ...a.ratio.byProp.map((p) => ({ label: `명제 ${p.prop}`, value: percent(p.mean), sub: `${p.n}명` })),
-      { label: '비율을 알 수 없는 답', value: `${a.ratio.total - a.ratio.n}개`, sub: '계산에서 뺐습니다' },
-    ])}
-    <div class="an-charts">
-      ${columns({ title: '나의 답변 비율 분포', note: `3차시 답 ${a.ratio.n}개입니다. 반 칸(5%)은 바로 아래 10% 칸에 넣었습니다(예: 75%는 70%).`, bins: a.ratio.bins.map((count, k) => ({ label: String(k * 10), full: `${k * 10}%`, count, tip: `나의 답변 ${k * 10}%: ${count}개` })), axisLabel: '나의 답변 비율 (%)' })}
-      ${barList({ title: '반영 비율을 나타낸 방식', rows: a.ratio.styles.map((x) => ({ label: x.label, value: x.count })), unit: '개', wide: true })}
-    </div>
-    <div class="section-head"><h3 class="grade-sub__title">체크한 증명 방법</h3>
-      <div class="field field--inline"><label class="visually-hidden" for="pa-prop">명제 고르기</label>
-      <select class="field__select" id="pa-prop" name="methodProp">${[1, 2, 3].map((p) => `<option value="${p}"${p === prop ? ' selected' : ''}>명제 ${p}</option>`).join('')}</select></div></div>
-    ${table(['', ...PAPER_STAGES.map((s) => `${s.label} (${m.stages[s.n].n}명)`)], [
-      ...PAPER_METHODS.map((x) => [x.label, ...PAPER_STAGES.map((s) => cell(m.stages[s.n], m.stages[s.n].counts[x.id]))]),
-      ['체크하지 않음', ...PAPER_STAGES.map((s) => cell(m.stages[s.n], m.stages[s.n].none))],
-      ['여러 개 체크함', ...PAPER_STAGES.map((s) => cell(m.stages[s.n], m.stages[s.n].many))],
-    ], `명제 ${prop}에서 체크한 증명 방법`)}
-    <p class="meta">여러 개를 체크한 학생은 체크한 방법마다 한 번씩 세었으므로 비율을 더하면 100%가 넘을 수 있습니다.</p>` : '<p class="empty-text">조건에 맞는 답이 없습니다.</p>'}
-  </section>`;
-}
 
 /** 채점자끼리 얼마나 같은지 */
 function raterSection(items) {
@@ -210,13 +171,6 @@ function overview(all, items, answers, view, usable) {
       ${statTiles(tiles)}
       ${line ? `<p class="meta">${line}</p>` : ''}
     </article>`;
-  const a = answerSummary(answers);
-  const conf = (n) => {
-    const cells = a.confidence.map((x) => x.cells[n]).filter((x) => x.n);
-    const total = cells.reduce((t, x) => t + x.n, 0);
-    return total ? cells.reduce((t, x) => t + x.mean * x.n, 0) / total : null;
-  };
-  const topCheck = [...a.checks.rows].filter((x) => x.id !== 'none').sort((x, y) => y.count - x.count)[0];
   const graded = items.filter((i) => isGraded(i.id)).length;
   const confirmed = items.filter((i) => isConfirmed(i.id)).length;
   const pair = raterPairs(items).pairs[0];
@@ -225,10 +179,7 @@ function overview(all, items, answers, view, usable) {
     ${surveyOverviewCard(paperStats('survey'), paperSurveys(), analysisHref('survey'))}
     ${scoreOverviewCard(items, view.source, analysisHref('score'))}
     ${reflectOverviewCard(all, view, usable, analysisHref('reflect'))}
-    ${card('answers', [
-      { label: '확신 평균 (별 5개)', value: `${fmt(conf(1), 2)} → ${fmt(conf(3), 2)}`, sub: '1차시 → 3차시, 명제 1~3 모두' },
-      { label: '가장 많이 체크한 보완할 점', value: topCheck?.count ? topCheck.label : '–', sub: topCheck?.count ? `3차시 답 ${a.checks.n}개 중 ${topCheck.count}개` : '' },
-    ], '')}
+    ${answerOverviewCard(all, view, usable, analysisHref('answers'))}
     <article class="panel an-card" aria-labelledby="ov-open">
       <div class="section-head"><h2 id="ov-open" class="section-title">서술 답</h2><a class="button button--ghost button--small" href="${analysisHref('open')}">자세히 보기</a></div>
       <ul class="an-open-list">${opens.map((o) => {
@@ -256,7 +207,7 @@ const filterBar = (view, items) => {
 };
 
 // 메뉴를 옮겨도 고른 조건을 지킨다(이 탭에서만)
-const view = { klass: 'all', confirmed: false, source: 'r1', surveySet: 'all', methodProp: 1, openQ: PAPER_OPEN[0].id, openProp: 'all', openEdit: false, prop: 'all' };
+const view = { klass: 'all', confirmed: false, source: 'r1', surveySet: 'all', openQ: PAPER_OPEN[0].id, openProp: 'all', openEdit: false, prop: 'all' };
 const run = { step: null, error: '' };
 
 /** 다시 그릴 때 펼쳐 둔 칸을 알아보는 이름(그래프마다 있는 "표로 보기"를 서로 구별한다) */
@@ -280,7 +231,7 @@ export function renderPaperAnalysis(root, [tabId] = []) {
         survey: () => surveySection(paperStats('survey'), paperSurveys(), view.surveySet),
         score: () => scoreSection(all, view, usable),
         reflect: () => reflectSection(all, view, usable),
-        answers: () => answersSection(answers, view.confirmed, view.methodProp),
+        answers: () => answerSection(all, view, usable),
         open: () => openSection(answers, view, run),
         quality: () => `${raterSection(items)}${qualitySection(items)}`,
       }[tab]();
@@ -288,7 +239,7 @@ export function renderPaperAnalysis(root, [tabId] = []) {
         ${paperChrome('analysis', '종이 활동지와 사전·사후 설문의 결과를 주제별로 봅니다. 관리자만 볼 수 있습니다.')}
         ${menuNav(tab)}
         <p class="an-lead">${escapeHtml(menu.lead)}</p>
-        ${['survey', 'score', 'reflect'].includes(tab) ? '' : filterBar(view, items)}
+        ${['survey', 'score', 'reflect', 'answers'].includes(tab) ? '' : filterBar(view, items)}
         ${body}
       </div>`;
       root.querySelectorAll('details').forEach((d) => { if (open.includes(foldKey(d))) d.open = true; });
@@ -340,7 +291,7 @@ export function renderPaperAnalysis(root, [tabId] = []) {
         return;
       }
       if (!(t.name in view)) return;
-      view[t.name] = t.type === 'checkbox' ? t.checked : t.name === 'methodProp' || ((t.name === 'openProp' || t.name === 'prop') && t.value !== 'all') ? Number(t.value) : t.value;
+      view[t.name] = t.type === 'checkbox' ? t.checked : ((t.name === 'openProp' || t.name === 'prop') && t.value !== 'all') ? Number(t.value) : t.value;
       if (t.name === 'openQ') run.error = '';
       keep(t.type === 'radio' ? null : t.name); // 라디오는 이름이 같으므로 id로 초점을 되찾는다
     };
@@ -368,6 +319,9 @@ export function renderPaperAnalysis(root, [tabId] = []) {
       } else if (action === 'reflect-csv' || action === 'reflect-students-csv') {
         const students = action === 'reflect-students-csv';
         downloadCsv((students ? reflectStudentsCsv : reflectCsv)(paperItems(), view, (id) => !view.confirmed || isConfirmed(id)), `수기연구-반영비율-${students ? '학생별' : '결과표'}.csv`);
+      } else if (action === 'answers-csv' || action === 'answers-units-csv') {
+        const units = action === 'answers-units-csv';
+        downloadCsv((units ? answerUnitsCsv : answerCsv)(paperItems(), view, (id) => !view.confirmed || isConfirmed(id)), `수기연구-확신증명법체크-${units ? '증명별' : '결과표'}.csv`);
       } else if (action === 'open-csv') {
         const q = openQuestion(view.openQ);
         const s = openSummary(paperItems(), q.id);
