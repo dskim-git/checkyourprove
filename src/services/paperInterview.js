@@ -3,12 +3,15 @@
 // 자료가 없거나 채점 전이면 "해당 없음"이 아니라 "판단하지 못함"(pending)으로 남긴다. 조건 하나가 확실히 틀리면 나머지를 몰라도 해당 없음이다.
 
 import { DEFAULT_CHAT_TAGS } from '../data/chatTags.js';
-import { BAD_CHAT_TAGS, GOOD_CHAT_TAGS, INTERVIEW_CONSENTS, INTERVIEW_STATUS, interviewType } from '../data/interview.js';
+import { BAD_CHAT_TAGS, GOOD_CHAT_TAGS, INTERVIEW_CONSENTS, INTERVIEW_STATUS, interviewType, PAPER_EXTRA_THRESHOLDS } from '../data/interview.js';
 import { PAPER_METHODS } from '../data/paperStudy.js';
-import { chatProps, chatReview, openUncertain, paperChat, paperItem, paperValue } from '../state/paperStore.js';
+import { DEFAULT_RUBRIC } from '../data/rubric.js';
+import { chatProps, chatReview, openUncertain, paperChat, paperItem, paperItems, paperSurvey, paperValue, scoresFrom } from '../state/paperStore.js';
 import { isNoneAnswer } from './classInsights.js';
 import { aiShareOf } from './interviewCandidates.js';
-import { toCsv } from './paperAnalysis.js';
+import { mean, toCsv } from './paperAnalysis.js';
+import { MEMO_THEMES, themeHits } from './paperMemoStats.js';
+import { reflectRows } from './paperReflectStats.js';
 import { clock, roleLabel } from './paperTranscript.js';
 import { itemId, paperTotal, PROPS } from './paperStudents.js';
 
@@ -27,6 +30,10 @@ export const PENDING_REASONS = {
   method: '체크한 증명법 없음',
   chat: '대화 없음',
   tag: '대화 확인 전',
+  survey: '사전·사후 설문 중 없는 것이 있음',
+  confidence: '확신(별) 표시 없음',
+  checks: '보완할 점 체크 없음',
+  text: '증명 글 없음',
 };
 
 const fmt = (v) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
@@ -125,7 +132,126 @@ export function paperMatches(code, source, th) {
     });
     if (!review.doneAt) wait('t4', null, ['tag']);
   }
+  extraMatches(code, source, th, add, wait);
   return { matches, pending };
+}
+
+// ── 연구 결과로 더한 유형 7~13 (수기 연구만, 2026-12-06 사용자 요청) ──
+const X = PAPER_EXTRA_THRESHOLDS;
+const sign = (v, d = 1) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(d)}`;
+const PAIRED = DEFAULT_RUBRIC.filter((c) => c.pair);
+const MEMO = Object.fromEntries(MEMO_THEMES.map((t) => [t.id, t]));
+const flatAnswers = (a) => Boolean(a) && new Set(a).size === 1;
+
+/** 학생 한 명의 설문 전체 평균(20문항)과 변화. 둘 중 하나라도 없으면 null */
+export function surveyChange(code) {
+  const s = paperSurvey(code);
+  if (!s?.pre || !s?.post) return null;
+  const [pre, post] = [mean(s.pre), mean(s.post)];
+  return { pre, post, diff: post - pre, flat: flatAnswers(s.pre) || flatAnswers(s.post) };
+}
+
+/** 증명 향상: 1차시와 3차시를 모두 채점한 명제의 (3차시 − 1차시) 평균. 없으면 null */
+function proofImprove(code, source) {
+  const gaps = PROPS.map((p) => [paperTotal(itemId(code, 1, p), source), paperTotal(itemId(code, 3, p), source)]).filter(([a, b]) => a != null && b != null).map(([a, b]) => b - a);
+  return gaps.length ? { value: mean(gaps), n: gaps.length } : null;
+}
+
+function extraMatches(code, source, th, add, wait) {
+  const unsure = (key, ...ids) => ids.some((id) => openUncertain(id).includes(key));
+
+  // 유형 7·8: 설문과 증명
+  const sv = surveyChange(code);
+  const imp = proofImprove(code, source);
+  const svText = sv ? `설문 평균 ${sv.pre.toFixed(2)} → ${sv.post.toFixed(2)}(${sign(sv.diff, 2)})` : '';
+  const flatNote = sv?.flat ? ', 사전이나 사후에 20문항을 모두 같은 번호로 답함' : '';
+  if (!sv) {
+    wait('p7', null, ['survey']);
+    wait('p8', null, ['survey']);
+  } else {
+    if (!imp) wait('p7', null, ['grade']);
+    else if (sv.diff >= X.surveyUp - 1e-9 && imp.value <= 1e-9) add('p7', null, sv.flat ? 'check' : 'yes', `설문만 오름: ${svText}인데 증명 향상은 ${sign(imp.value)}점${flatNote}`, { variant: 'over' });
+    else if (sv.diff <= -X.surveyDown + 1e-9 && imp.value >= X.improveMin - 1e-9) add('p7', null, sv.flat ? 'check' : 'yes', `증명만 나아짐: 증명은 ${sign(imp.value)}점 나아졌는데 ${svText}${flatNote}`, { variant: 'under' });
+    if (sv.diff <= -X.surveyDrop + 1e-9) add('p8', null, sv.flat ? 'check' : 'yes', `${svText}${flatNote}`);
+  }
+
+  PROPS.forEach((prop) => {
+    const [i1, i2, i3] = [1, 2, 3].map((n) => itemId(code, n, prop));
+    const [s1, s2, s3] = [paperTotal(i1, source), paperTotal(i2, source), paperTotal(i3, source)];
+
+    // 유형 9: 최종 증명의 확신과 점수
+    if (!paperItem(i3)) wait('p9', prop, ['absent']);
+    else {
+      const conf = paperValue(i3, 'confidence');
+      if (conf == null) wait('p9', prop, ['confidence']);
+      else if (s3 == null) wait('p9', prop, ['grade']);
+      else {
+        const state = unsure('confidence', i3) ? 'estimate' : 'yes';
+        if (conf >= X.confHigh && s3 <= th.lowMax) add('p9', prop, state, `확신이 높은데 점수가 낮음: 최종 증명에 별 ${conf}개, 점수는 ${fmt(s3)}점`, { variant: 'over' });
+        else if (conf <= X.confLow && s3 >= th.highMin) add('p9', prop, state, `점수가 높은데 확신이 낮음: 최종 증명에 별 ${conf}개, 점수는 ${fmt(s3)}점`, { variant: 'under' });
+      }
+    }
+
+    // 유형 10: "보완할 점을 찾지 못했다"와 1차시 채점
+    if (!paperItem(i3) || !paperItem(i1)) wait('p10', prop, ['absent']);
+    else {
+      const checks = paperValue(i3, 'checks') ?? [];
+      const scores = scoresFrom(i1, source);
+      if (!checks.length) wait('p10', prop, ['checks']);
+      else if (!scores) wait('p10', prop, ['grade']);
+      else if (checks.includes('none')) {
+        const lacks = PAIRED.filter((c) => scores[c.id] < c.max - 1e-9);
+        if (lacks.length >= X.lacksMin) add('p10', prop, unsure('checks', i3) ? 'estimate' : 'yes', `"찾지 못했다"를 골랐지만 1차시에 부족한 기준 ${lacks.length}개(${lacks.map((c) => c.title).join(', ')})`);
+      }
+    }
+
+    // 유형 11: 부족한 AI 증명(2차시가 "부정확"의 기준 이하)을 따랐나, 넘어섰나
+    if (!paperItem(i2) || !paperItem(i3)) wait('p11', prop, ['absent']);
+    else if (s2 == null || s3 == null) wait('p11', prop, ['grade']);
+    else if (s2 <= th.stickWeakMax) {
+      const share = aiShareOf(paperValue(i3, 'mine') ?? null);
+      if (s3 >= th.highMin) add('p11', prop, 'yes', `넘어섬: AI 증명 ${fmt(s2)}점 → 최종 ${fmt(s3)}점${share == null ? '' : `, AI 반영 ${fmt(share)}%`}`, { variant: 'beyond' });
+      else if (s3 <= th.stickWeakMax && share != null && share >= th.aiShareMin) add('p11', prop, unsure('mine', i3) ? 'estimate' : 'yes', `따름: AI 증명 ${fmt(s2)}점, 최종 ${fmt(s3)}점, AI 반영 ${fmt(share)}%`, { variant: 'follow' });
+      else if (s3 <= th.stickWeakMax && share == null) wait('p11', prop, ['ratio']);
+    }
+  });
+
+  // 유형 12: 표시한 반영 비율과 실제 글(연구 분석의 "표시한 비율은 실제 글과 맞았나"와 같은 계산)
+  const own = paperItems().filter((i) => i.code === code);
+  const rows = reflectRows(own, source);
+  PROPS.forEach((prop) => {
+    const r = rows.find((x) => x.prop === prop);
+    const i3 = itemId(code, 3, prop);
+    if (!paperItem(i3)) return wait('p12', prop, ['absent']);
+    if (!r) return wait('p12', prop, ['ratio']);
+    if (r.diff == null) return wait('p12', prop, ['text']);
+    const state = unsure('mine', i3) || !r.confirmed ? 'estimate' : 'yes';
+    const words = `내 글과 ${Math.round(r.own * 100)}%, AI 글과 ${Math.round(r.ai * 100)}% 겹침`;
+    if (r.mine >= 7 - 1e-9 && r.diff < -X.overlapGap) add('p12', prop, state, `"나 ${r.pct}%"로 표시했지만 최종 증명은 ${words}`, { variant: 'over' });
+    else if (r.mine <= 3 + 1e-9 && r.diff > X.overlapGap) add('p12', prop, state, `"나 ${r.pct}%"로 표시했지만 최종 증명은 ${words}`, { variant: 'under' });
+  });
+
+  // 유형 13: AI의 오류를 다룬 방식(선생님이 붙인 태그와 대화 메모. AI가 제안한 태그는 쓰지 않음)
+  const chat = paperChat(code);
+  const review = chatReview(code);
+  if (!chat) return wait('p13', null, ['chat']);
+  const state = review.doneAt ? 'yes' : 'unchecked';
+  PROPS.forEach((prop) => {
+    const part = chat.messages.map((m, i) => ({ ...m, i })).filter((m) => chatProps(code, m.i).includes(prop));
+    const tags = new Set([...part.flatMap((m) => review.tags?.[m.i] ?? []), ...(review.whole?.[prop] ?? [])]);
+    if (tags.has('point-error')) add('p13', prop, state, '잘 쓴 예: 태그 "AI 오류 지적"', { variant: 'point' });
+    if (tags.has('led-by-ai')) add('p13', prop, state, '끌려감: 태그 "AI 주장에 끌려감"', { variant: 'led' });
+    if (tags.has('ai-error') && !tags.has('point-error')) add('p13', prop, state, '놓침: AI 답에 오류 태그가 있지만 학생이 짚은 태그는 없음', { variant: 'missed' });
+  });
+  const note = String(review.note ?? '').trim();
+  if (note) {
+    const point = themeHits(note, MEMO.point);
+    const rely = themeHits(note, MEMO.rely);
+    if (point.length) add('p13', null, state, `잘 쓴 예: 대화 메모에 "${point.slice(0, 3).join('", "')}"(AI의 답을 따져 봄)`, { variant: 'point' });
+    if (rely.length) add('p13', null, state, `끌려감: 대화 메모에 "${rely.slice(0, 3).join('", "')}"(AI의 답을 그대로 받아들임)`, { variant: 'led' });
+  }
+  if (!review.doneAt) wait('p13', null, ['tag']);
+  return null;
 }
 
 /** 면담 질문 예시. id가 같으면 같은 질문이라 다시 넣어도 겹치지 않는다 */
@@ -158,6 +284,27 @@ export function paperQuestions(code, matches, types) {
     } else if (m.type === 't5') {
       ask(`${n}에서 AI의 증명은 ${method(2)}이었는데, 최종 증명까지 처음에 체크한 ${method(1)}을(를) 유지했어요. 내 증명 방법을 유지한 이유는 무엇인가요?`);
       if (m.variant === 'weak') ask(`${n}에서 AI 증명과 내 증명을 비교할 때, 내 증명에서 보완할 점은 무엇이라고 생각했나요?`, '-compare');
+    } else if (m.type === 'p7') {
+      if (m.variant === 'over') ask('수업 뒤 설문에서는 AI를 이해하고 다루는 내 모습을 전보다 훨씬 높게 평가했어요. 어떤 경험 때문에 그렇게 느꼈나요? 증명을 쓸 때도 그 변화가 느껴졌나요?');
+      else ask('증명은 처음보다 많이 나아졌는데, 수업 뒤 설문에서는 나를 전보다 낮게 평가했어요. 수업을 하면서 AI나 내 실력에 대해 새로 알게 된 점이 있나요?');
+    } else if (m.type === 'p8') {
+      ask('수업 뒤 설문에서 AI에 대한 답이 전보다 낮아졌어요. AI와 함께 증명해 보면서 어렵거나 실망스러웠던 순간이 있었나요? 아니면 AI를 보는 기준이 달라졌나요?');
+    } else if (m.type === 'p9') {
+      if (m.variant === 'over') ask(`${n}의 최종 증명에 확신을 높게 주었어요. 어떤 점 때문에 맞다고 확신했나요? 지금 다시 보면 빠진 부분이 있을까요?`);
+      else ask(`${n}의 최종 증명은 잘 썼는데 확신은 낮게 주었어요. 어떤 부분이 마음에 걸렸나요?`);
+    } else if (m.type === 'p10') {
+      ask(`${n}에서 내 증명의 보완할 점을 "찾지 못했다"고 했어요. 그때 내 증명을 어떻게 점검했나요? 지금 다시 보면 고치고 싶은 곳이 있나요?`);
+    } else if (m.type === 'p11') {
+      if (m.variant === 'beyond') ask(`${n}에서 AI 증명에 부족한 점이 있었는데, 최종 증명은 더 잘 썼어요. AI 증명의 어떤 점이 부족하다고 보았고, 어떻게 고쳤나요?`);
+      else ask(`${n}에서 최종 증명에 AI 증명을 많이 반영했어요. AI 증명이 맞다고 판단한 이유는 무엇인가요? 어떻게 확인했나요?`);
+    } else if (m.type === 'p12') {
+      if (m.variant === 'over') ask(`${n}에서 최종 증명에 "내 답"을 많이 썼다고 표시했어요. 내 답과 AI 답을 어떻게 나누어 생각했나요? AI 증명에서 가져온 문장도 내 것이라고 느낀 이유가 있나요?`);
+      else ask(`${n}에서 AI 답을 많이 반영했다고 표시했는데, 최종 증명에는 처음 쓴 내 증명의 표현이 많이 남아 있어요. AI 답에서 무엇을 가져왔다고 생각했나요?`);
+    } else if (m.type === 'p13') {
+      const where = m.prop ? `${n}에 대해 AI와 대화할 때` : 'AI와 대화할 때';
+      if (m.variant === 'point') ask(`${where} AI 답의 잘못된 점을 짚었어요. 무엇을 보고 이상하다고 느꼈나요?`);
+      else if (m.variant === 'missed') ask(`${where} AI 답에 고쳐야 할 부분이 있었어요. 지금 다시 보면 어디가 이상한지 찾을 수 있나요? 그때 AI 답을 어떻게 확인했나요?`);
+      else ask(`${where} AI의 설명을 그대로 받아들인 것처럼 보였어요. AI의 답을 믿을지 말지 어떻게 정했나요?`);
     }
   });
   if (types.includes('t6')) add('auto-t6-class', '이번 수업에서 AI와 함께 증명해 본 것에 대해 하고 싶은 이야기가 있나요?', 't6');

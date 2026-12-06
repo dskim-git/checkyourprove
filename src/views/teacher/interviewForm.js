@@ -16,14 +16,14 @@ const clock = () => new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', mi
  * store: { selection(), record(), select({ types, reasons, note }), updateSelection(patch), updateRecord(patch) → 완료로 바꿨는지,
  *          updateQuestion(id, patch), addQuestions(list), removeQuestion(id), moveQuestion(id, 방향) }
  * matchedTypes(): 지금 추천하는 유형 Set, autoQuestions(types), reasonsFor(types): 정할 때 남길 근거, propNumber(질문): 명제 번호 또는 null,
- * memoHelp: 메모 위에 둘 안내, savedText(): 저장 표시를 따로 할 때 보여 줄 글, redraw(초점을 둘 곳)
+ * memoHelp: 메모 위에 둘 안내, savedText(): 저장 표시를 따로 할 때 보여 줄 글, redraw(초점을 둘 곳), types: 고를 수 있는 유형(기본은 앱 수업의 6개)
  */
-export function createInterviewForm({ root, store, matchedTypes, autoQuestions, reasonsFor, propNumber, redraw, memoHelp = '', savedText = null }) {
+export function createInterviewForm({ root, store, matchedTypes, autoQuestions, reasonsFor, propNumber, redraw, memoHelp = '', savedText = null, types = INTERVIEW_TYPES }) {
   let status = '';
 
   function selectBlock(sel) {
     const matched = matchedTypes();
-    const pills = (checked) => INTERVIEW_TYPES.map((t) => `<label class="pick pick--tag${matched.has(t.id) ? ' is-ai' : ''}"><input type="checkbox" name="selType" value="${t.id}"${checked(t) ? ' checked' : ''}><span>유형 ${t.n} · ${escapeHtml(t.short)}${matched.has(t.id) ? ' <span class="tag">추천</span>' : ''}</span></label>`).join('');
+    const pills = (checked) => types.map((t) => `<label class="pick pick--tag${matched.has(t.id) ? ' is-ai' : ''}"><input type="checkbox" name="selType" value="${t.id}"${checked(t) ? ' checked' : ''}><span>유형 ${t.n} · ${escapeHtml(t.short)}${matched.has(t.id) ? ' <span class="tag">추천</span>' : ''}</span></label>`).join('');
     const noteField = (value) => `<div class="field"><label class="field__label" for="iv-note">유형 6을 고른 이유</label><input type="text" class="field__input" id="iv-note" name="selNote" value="${escapeHtml(value ?? '')}" placeholder="예: 수업에 대한 의견을 자세히 씀"></div>`;
     if (!sel) {
       return `<section class="panel iv-box" aria-labelledby="iv-select">
