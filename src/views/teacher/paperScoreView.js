@@ -8,9 +8,10 @@ import { aiRelation, aiSeenShare, BANDS, calibration, CHANGE_BINS, coverage, cri
 import { effectWord, LINK_MIN, pText } from '../../services/paperSurveyStats.js';
 import { columns, scatter } from '../../ui/charts.js';
 import { notice } from '../../ui/components.js';
-import { choiceChips, dashCard, dashTable, findings, foldTable, forest, glossary, heatTable, jumpBar, pairPlot, percentText, rateBars, signedNum, stackedBars, stageDots, STAGE_KEYS, verdictBadge } from '../../ui/dashboard.js';
+import { choiceChips, dashCard, dashTable, explainFold, findings, foldTable, forest, glossary, heatTable, jumpBar, pairPlot, percentText, rateBars, signedNum, stackedBars, stageDots, STAGE_KEYS, verdictBadge } from '../../ui/dashboard.js';
 import { escapeHtml } from '../../ui/dom.js';
 import { statementHtml } from '../../ui/mathText.js';
+import { paperNote } from './paperNotes.js';
 
 const n1 = (v) => (Number.isFinite(v) ? v.toFixed(1) : '–');
 const n2 = (v) => (Number.isFinite(v) ? v.toFixed(2) : '–');
@@ -109,6 +110,7 @@ function stagesCard(a, view) {
     id: 'sc-stages',
     question: '차시마다 점수는 어떻게 달라졌나?',
     answer,
+    note: paperNote('score', 'stagesNote', a, view),
     body: `${stageDots({ title: '차시별 평균 점수', note: '학생마다 평균을 낸 뒤 평균했습니다.', rows, high: RUBRIC_TOTAL })}
       ${forest({ title: '점수 차이와 95% 신뢰구간', rows: [...a.comparisons.map((c, i) => ({ label: c.label, sub: c.ask, value: c.diff, lo: c.lo, hi: c.hi, clear: c.lo > 0 || c.hi < 0, strong: !i })), ...props.map((p) => ({ label: `명제 ${p.prop}: 3차시 − 1차시`, sub: `학생 ${p.change.n}명`, value: p.change.diff, lo: p.change.lo, hi: p.change.hi, clear: p.change.lo > 0 || p.change.hi < 0 }))], digits: 1, left: '← 뒤 차시가 낮음', right: '뒤 차시가 높음 →', zeroName: '차이 없음' })}
       ${table}
@@ -125,6 +127,7 @@ function distCard(a) {
     id: 'sc-dist',
     question: '점수 분포는 어떻게 옮겨 갔나?',
     answer,
+    note: paperNote('score', 'distNote', a, d),
     body: `${stackedBars({ title: '증명 점수가 어느 구간에 몇 %인가', note: `증명(학생 × 명제) ${a.rows.length}개를 차시마다 같은 것끼리 셉니다.`, levels: BAND_LEVELS, groups: [{ label: '점수 구간', rows: d.map((x) => ({ label: STAGE_KEYS[x.stage - 1].short, shares: x.shares, counts: x.counts, value: percentText(x.high), sub: '8점 이상' })) }] })}
       ${dashTable(['차시', '평균', '중앙값', '표준편차', '8점 이상', '10점 만점', '증명 수'], d.map((x) => ({ head: stageName(x.stage), cells: [n1(x.mean), n1(x.median), n1(x.sd), percentText(x.high), `${x.full}개`, `${x.n}개`] })), '차시별 점수 분포 요약')}
       <p class="meta">여기의 평균은 증명마다 똑같이 센 값이라, 학생마다 먼저 평균을 낸 위의 값과 조금 다를 수 있습니다.</p>`,
@@ -146,6 +149,7 @@ function criteriaCard(a, crit, view) {
     id: 'sc-criteria',
     question: '어떤 채점 기준이 좋아졌고, 무엇이 남았나?',
     answer,
+    note: paperNote('score', 'criteriaNote', a, crit),
     body: `${stageDots({ title: `채점 기준별 달성률${view.prop === 'all' ? '' : `, 명제 ${view.prop}`}`, note: '기준마다 만점이 달라 만점을 100%로 바꿨습니다. 많이 좋아진 순서입니다.', rows: sorted.map((c) => ({ label: c.title, sub: `${c.max}점`, values: c.rate })), high: 100, unit: '%', digits: 0, deltaUnit: '%p' })}
       ${stackedBars({ title: '1차시에서 최종까지 증명마다 어떻게 움직였나(%)', note: '오른쪽 비율은 1차시에 만점이 아니었던 증명 가운데 최종에서 만점이 된 비율입니다.', levels: MOVE_LEVELS, wide: true, groups: [{ label: '채점 기준', rows: sorted.map((c) => ({ label: c.title, shares: c.moves.map((m) => (rows ? m / rows : 0)), counts: c.moves, value: share(c.repaired, c.lacking), sub: c.lacking ? `고침 ${c.repaired}/${c.lacking}` : '부족 없음' })) }] })}
       ${dashTable(['채점 기준', '변화(%p)', '판정', '1차시', 'AI', '최종', '95% 신뢰구간', 'p (보정)'], sorted.map((c) => ({ head: c.title, cells: [`<b>${signedNum(c.change.diff, 0)}</b>`, verdictBadge(c.change.v), pc(c.rate[1]), pc(c.rate[2]), pc(c.rate[3]), c.change.lo == null ? '–' : `${signedNum(c.change.lo, 0)} ~ ${signedNum(c.change.hi, 0)}`, pText(c.change.d.pAdj)] })), '채점 기준별 변화')}
@@ -166,6 +170,7 @@ function aiCard(a, ai) {
     id: 'sc-ai',
     question: '최종 증명은 AI를 따라갔나, 넘어섰나?',
     answer,
+    note: paperNote('score', 'aiNote', a, ai),
     body: `${rateBars({ title: `증명 ${total}개를 세 점수의 모양으로 나누면`, series: [{ key: 'v', label: '증명의 비율', tone: 'a' }], rows: ai.patterns.map((p) => ({ label: p.label, values: { v: { k: p.count, n: total } } })) })}
       ${rateBars({ title: '1차시에 부족했던 것이 최종에서 만점이 된 비율: AI 증명이 보여 줬는지에 따라', series: [{ key: 'shown', label: 'AI 증명은 그 기준이 만점', tone: 'a' }, { key: 'notShown', label: 'AI 증명도 그 기준이 부족', tone: 'b' }], rows: [{ label: '모든 기준', strong: true, values: ai.all }, ...ai.by.map((x) => ({ label: x.title, values: x }))] })}
       <p class="meta">${kept.n ? `나는 만점이었는데 AI 증명이 부족했던 항목 ${kept.n}개 중 ${kept.k}개(${share(kept.k, kept.n)})는 최종에서도 만점을 지켰습니다.` : '나는 만점이었는데 AI 증명이 부족했던 항목은 없었습니다.'} 2차시 점수는 학생이 옮겨 적은 AI 증명의 점수라, 옮겨 적으며 빠뜨린 것도 들어 있습니다.</p>
@@ -185,6 +190,7 @@ function formCard(a, view) {
     id: 'sc-form',
     question: '완성도와 증명 방법은 어떻게 달라졌나?',
     answer,
+    note: paperNote('score', 'formNote', a, f, view),
     body: `${stackedBars({ title: '증명의 완성도(%)', levels: COMPLETENESS_OPTIONS.map((o) => ({ label: o.label, mark: '', tone: DONE_TONES[o.id] })), groups: [{ label: '완성도', rows: done.map((x) => ({ label: STAGE_KEYS[x.stage - 1].short, shares: x.counts.map((c) => (x.n ? c / x.n : 0)), counts: x.counts, value: percentText(complete(x)), sub: '완성' })) }] })}
       <div class="dash-split">
         <div class="dash-stack"><h3 class="grade-sub__title">실제로 쓴 증명 방법(채점자가 기록)</h3>
@@ -209,6 +215,7 @@ function judgeCard(items, view, usable) {
     id: 'sc-judge',
     question: '학생의 판단은 맞았나? 스스로 찾은 보완할 점과 확신',
     answer: parts.join(' ') || '아직 비교할 수 있는 채점 결과가 없습니다.',
+    note: paperNote('score', 'judgeNote', check, cal, view),
     body: `${check.n ? rateBars({ title: '1차시에 부족했던 것이 최종에서 만점이 된 비율: 스스로 체크했는지에 따라', note: `1차시와 3차시를 모두 채점했고 보완할 점에 표시가 있는 증명 ${check.n}개(학생 ${check.students}명)입니다.`, series: [{ key: 'checked', label: '보완할 점으로 체크함', tone: 'a' }, { key: 'unchecked', label: '체크하지 않음', tone: 'b' }], rows: [{ label: '짝이 있는 다섯 기준', strong: true, values: check.all }, ...check.by.map((x) => ({ label: x.check, sub: `채점 기준: ${x.title}`, values: x }))] }) : '<p class="empty-text">1차시와 3차시를 모두 채점하고 보완할 점에 표시한 증명이 아직 없습니다.</p>'}
       ${cal.some((x) => x.n) ? `${stageDots({ title: '칠한 별(확신)마다 실제 점수 평균', note: '아래 숫자는 차시마다 그 별을 칠한 채점한 증명의 수입니다. 수가 적은 칸의 평균은 크게 흔들립니다.', rows: levels, high: RUBRIC_TOTAL, delta: false })}
         ${dashTable(['차시', '증명 수', '순위 상관 ρ (학생)', '읽기', '별 4~5인데 5점 이하', '별 1~2인데 8점 이상'], cal.map((x) => ({ head: stageName(x.stage), cells: [`${x.n}개`, x.link.rho == null ? `– <span class="dz-sub">${x.students}명</span>` : `${n2(x.link.rho)} <span class="dz-sub">${x.students}명</span>`, escapeHtml(link(x)), of(x.over, x.sure), of(x.under, x.unsure)] })), '확신과 점수의 관계')}` : ''}
@@ -228,6 +235,7 @@ function studentCard(a) {
     id: 'sc-students',
     question: '누가 올랐나? 처음 점수에 따라 달랐나?',
     answer,
+    note: paperNote('score', 'studentNote', a, bands, bins),
     body: `<div class="dash-split">
         ${pairPlot({ title: '1차시 평균과 최종 평균', note: '점 하나(숫자는 겹친 학생 수)가 학생입니다. 대각선 위쪽은 최종이 높은 학생입니다.', points: st.map((s) => ({ x: s.v[1], y: s.v[3], label: s.code })), low: 0, high: RUBRIC_TOTAL, xName: '1차시', yName: '최종' })}
         ${columns({ title: '평균 향상이 어느 정도인 학생이 몇 명인가', bins: bins.map((b) => ({ ...b, tip: `${b.full}: ${b.count}명` })), unit: '명', axisLabel: '최종 평균 − 1차시 평균' })}
@@ -255,6 +263,7 @@ function robustCard(allItems, a, view) {
     id: 'sc-robust',
     question: '이 결과를 얼마나 믿을 수 있나?',
     answer,
+    note: paperNote('score', 'robustNote', r, have, seen, view),
     body: `${forest({ title: '최종 − 1차시: 점수 출처별', note: '출처마다 채점한 증명이 달라 학생 수가 다를 수 있습니다.', rows: have.map((x) => ({ label: x.label, sub: `학생 ${x.c.n}명`, value: x.c.diff, lo: x.c.lo, hi: x.c.hi, clear: x.c.lo > 0 || x.c.hi < 0, strong: x.id === view.source })), digits: 1, left: '← 1차시가 높음', right: '최종이 높음 →', zeroName: '차이 없음' })}
       <h3 class="grade-sub__title">9반과 10반의 향상 비교</h3>
       ${dashTable(['반', '학생 수', '1차시 평균', '최종 평균', '평균 향상'], [c9, c10].map((x) => ({ head: `${x.klass}반`, cells: [`${x.n}명`, n1(x.c?.pre), n1(x.c?.post), `<b>${s1(x.c?.diff)}</b>`] })), '반별 향상')}
@@ -332,6 +341,7 @@ export function scoreOverviewCard(items, source, href) {
   const answer = `${improveText(c)} 가장 많이 좋아진 채점 기준은 ${best.title}(${signedNum(best.change.diff, 0)}%p)이고, 최종에서도 가장 낮은 것은 ${low.title}(${pc(low.rate[3])})입니다.${ai.closure == null ? '' : ` AI와의 격차는 ${Math.round(ai.closure * 100)}%만큼 메웠습니다.`}`;
   return `<article class="panel an-card an-card--wide" aria-labelledby="ov-score">${head}
     <p class="dash-card__answer">${escapeHtml(answer)}</p>
+    ${explainFold(paperNote('score', 'scoreOverviewNote'), '이 칸 풀어 읽기: 무엇을 보여 주나요?')}
     <div class="ov-survey ov-score">
       <div class="dash-hero__main"><span class="dash-hero__eyebrow">평균 점수 (${RUBRIC_TOTAL}점 만점) · 나 → AI → 최종</span>${bigStages(a.v)}
         <span class="dash-hero__badges"><span class="dz-delta dz-delta--big ${c.diff >= 0 ? 'is-up' : 'is-down'}">${s1(c.diff)}</span>${verdictBadge(c.v)}</span>

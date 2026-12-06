@@ -9,9 +9,10 @@ import {
 } from '../../services/paperAnswerStats.js';
 import { LINK_MIN, pText } from '../../services/paperSurveyStats.js';
 import { notice } from '../../ui/components.js';
-import { choiceChips, dashCard, dashTable, findings, forest, glossary, jumpBar, percentText, rateBars, signedNum, stackedBars, stageDots, STAGE_KEYS, verdictBadge } from '../../ui/dashboard.js';
+import { choiceChips, dashCard, dashTable, explainFold, findings, forest, glossary, jumpBar, percentText, rateBars, signedNum, stackedBars, stageDots, STAGE_KEYS, verdictBadge } from '../../ui/dashboard.js';
 import { escapeHtml } from '../../ui/dom.js';
 import { statementHtml } from '../../ui/mathText.js';
+import { paperNote } from './paperNotes.js';
 
 const n1 = (v) => (Number.isFinite(v) ? v.toFixed(1) : '–');
 const n2 = (v) => (Number.isFinite(v) ? v.toFixed(2) : '–');
@@ -126,6 +127,7 @@ function confidenceCard(d, view) {
     id: 'ac-conf',
     question: '확신은 어떻게 달라졌나?',
     answer,
+    note: paperNote('answers', 'confidenceNote', d),
     body: `${stackedBars({ title: '칠한 별의 수 분포(%)', note: '별을 칠하지 않은 증명은 뺍니다. 오른쪽은 평균 별의 수입니다.', levels: STAR_TONES, groups: groups.map((g) => ({ label: g.label, rows: g.d.dist.map((x) => ({ label: STAGE_KEYS[x.stage - 1].short, shares: x.shares, counts: x.counts, value: x.mean == null ? '–' : `${n2(x.mean)}개`, sub: `${x.marked}개` })) })) })}
       ${stageDots({ title: '평균 확신 (별 1~5개)', note: '증명마다 칠한 별의 평균입니다.', rows: dotRows, low: 1, high: 5, unit: '개', digits: 2, deltaUnit: '개' })}
       ${dashTable(['비교', '평균 변화', '판정', '오른 증명', '같음', '내린 증명', 'p (보정)'], conf.changes.map((x, i) => ({ head: x.label, strong: !i, cells: [x.cmp ? `<b>${s2(x.cmp.diff)}</b>` : '–', x.cmp ? verdictBadge(x.cmp.v) : '–', `${x.up}개`, `${x.same}개`, `${x.down}개`, pText(x.cmp?.d.pAdj)] })), '확신의 변화')}
@@ -144,6 +146,7 @@ function linkCard(d) {
     id: 'ac-link',
     question: '확신이 오른 학생은 어떤 학생인가?',
     answer,
+    note: paperNote('answers', 'confidenceLinkNote', d),
     body: `${rows.length ? forest({ title: '확신의 변화(최종 − 1차시)와의 순위 상관 ρ (학생별 평균)', note: '선이 0을 지나지 않으면 관계의 방향을 어느 정도 믿을 수 있습니다. 어림한 95% 구간이고 탐색 분석입니다.', rows, digits: 2, left: '← 반대로', right: '함께 →', zeroName: '관계 없음' }) : ''}
       ${dashTable(['비교', '묻는 것', '학생 수', 'ρ', '읽기'], cl.links.map((l) => ({ head: l.label, cells: [`<span class="dash-wrap">${escapeHtml(l.ask)}</span>`, `${l.c.n}명`, n2(l.c.rho), escapeHtml(rhoWord(l.c))] })), '확신의 변화와 관계')}
       ${dashTable(['증명을 나누면', '증명 수', '1차시 확신', '최종 확신', '평균 변화', '확신이 오른 증명'], cl.groups.map((g) => ({ head: g.label, cells: [`${g.n}개`, n2(g.c1), n2(g.c3), `<b>${s2(g.d)}</b>`, g.n ? `${g.up}개 (${share(g.up, g.n)})` : '–'] })), '묶음별 확신의 변화')}
@@ -168,6 +171,7 @@ function methodCard(d) {
     id: 'ac-method',
     question: '학생들은 어떤 증명법을 골랐고, 바꿨나?',
     answer,
+    note: paperNote('answers', 'methodNote', d),
     body: `${stageDots({ title: '증명법을 체크한 비율(%)', note: '증명 방법을 체크한 증명 가운데 그 방법을 체크한 비율입니다. 굵은 줄은 교사가 의도한 증명법입니다. 여러 개 체크한 증명은 방법마다 셉니다.', rows, low: 0, high: 100, unit: '%', digits: 0, deltaUnit: '%p' })}
       ${stageDots({ title: '의도한 증명법을 체크한 비율(%)', rows: intendedRows, low: 0, high: 100, unit: '%', digits: 0, deltaUnit: '%p' })}
       ${f.n ? `${rateBars({ title: '방법을 바꾼 까닭을 가늠하면', note: `세 차시 모두 방법을 하나만 체크한 증명 ${f.n}개 중에서 셉니다.`, series: [{ key: 'v', label: '증명의 비율', tone: 'a' }], rows: flowRows.map(([label, k, n]) => ({ label, values: { v: { k, n } } })) })}
@@ -194,6 +198,7 @@ function actualCard(d) {
     id: 'ac-actual',
     question: '체크한 증명법은 실제로 쓴 증명법과 맞았나?',
     answer,
+    note: paperNote('answers', 'actualNote', d),
     body: hasData ? `${rateBars({ title: '체크한 증명법이 실제와 같은 비율', note: '하나만 체크했고 채점자가 "판단 어려움"이 아닌 실제 증명법을 기록한 증명만 셉니다. 점수 출처가 평균이면 채점자 1의 기록입니다.', series: [{ key: 'v', label: '실제와 같음', tone: 'a' }], rows: [{ label: '세 차시 모두', strong: true, values: { v: act.pooled } }, ...act.stages.map((s) => ({ label: stageName(s.stage), values: { v: { n: s.n, k: s.k } } })), ...methodTotals.map((m) => ({ label: `${shortMethod(m.method)} 체크`, sub: '세 차시 합, 그 방법을 체크한 증명 중', values: { v: m } }))] })}
       ${dashTable(['체크한 방법 ＼ 실제 증명법', ...actualCols.map((o) => o.label)], act.confusion.map((r) => ({ head: shortMethod(r.method), cells: r.counts.map((c) => `${c}개`) })), '체크한 증명법과 실제 증명법')}
       ${dashTable(['실제로 쓴 증명법', ...STAGES.map((n) => `${stageName(n)} 평균 점수`)], actualCols.map((o) => ({ head: o.label, cells: act.scoreBy.map((s) => { const r = s.rows.find((x) => x.id === o.id); return r.n ? `${n1(r.mean)} <span class="dz-sub">${r.n}개</span>` : '–'; }) })), '실제 증명법별 점수')}
@@ -213,6 +218,7 @@ function checkCard(d) {
     id: 'ac-check',
     question: '학생들은 어떤 보완할 점을 체크했나?',
     answer,
+    note: paperNote('answers', 'checkNote', d),
     body: chk.n ? `${rateBars({ title: '체크한 비율 (3차시 답 기준)', note: '여러 개를 체크할 수 있어 비율을 더하면 100%가 넘을 수 있습니다.', series: [{ key: 'v', label: '체크한 비율', tone: 'a' }], rows: chk.per.map((c) => ({ label: c.label, sub: c.desc ?? '', values: { v: { k: c.count, n: chk.n } } })) })}
       ${stackedBars({ title: '체크한 개수(%)', note: '"보완할 점을 찾지 못했다"도 한 개로 셉니다. 오른쪽은 "찾지 못했다"를 고른 비율입니다.', levels: SIZE_LEVELS, wide: true, groups: [{ label: '3차시 답', rows: [{ label: '전체', shares: chk.sizes.map((k) => k / chk.n), counts: chk.sizes, value: percentText(chk.noneShare), sub: '찾지 못함' }, ...(props.length > 1 ? chk.sizesByProp.filter((p) => p.n).map((p) => ({ label: `명제 ${p.prop}`, shares: p.sizes.map((k) => k / p.n), counts: p.sizes, value: percentText(p.none / p.n), sub: '찾지 못함' })) : [])] }] })}
       ${dashTable(['보완할 점', ...props.map((p) => `명제 ${p}`)], chk.per.map((c) => ({ head: c.label, cells: c.byProp.filter((x) => props.includes(x.prop)).map((x) => `${x.count}개 <span class="dz-sub">${share(x.count, x.n)}</span>`) })), '명제별 체크')}
@@ -229,6 +235,7 @@ function studentsCard(d) {
     id: 'ac-students',
     question: '학생 한 명씩 보면?',
     answer: `학생 ${list.length}명입니다. 확신이 많이 오른 순서입니다.`,
+    note: paperNote('answers', 'studentsNote', d),
     body: `<details class="disclosure"><summary>학생별 표 (${list.length}명)</summary>
       ${dashTable(['연구 번호', '반', '1차시 확신', 'AI 확신', '최종 확신', '확신 변화', '증명 수'], list.map((s) => ({ head: s.code, cells: [`${s.klass}반`, n2(s.v[1]), n2(s.v[2]), n2(s.v[3]), s.d13 == null ? '–' : `<a href="#/admin/paper/students/${escapeHtml(s.code)}">${s2(s.d13)}</a>`, `${s.n}개`] })), '학생별 확신')}
       <p class="meta">변화 값을 누르면 그 학생의 결과 화면으로 갑니다. 별을 칠하지 않은 차시는 평균에서 뺍니다.</p></details>`,
@@ -243,6 +250,7 @@ function robustCard(all, view) {
     id: 'ac-robust',
     question: '확인한 답만 써도 같은 결과인가?',
     answer,
+    note: paperNote('answers', 'answerRobustNote', rows),
     body: `${dashTable(['학생 고르기', '증명 수', '별 5개(1차시)', '별 5개(최종)', '확신이 오른 증명', '방법을 바꾼 증명', '"찾지 못했다"'], rows.map((r) => ({ head: r.label, cells: [`${r.units.length}개`, percentText(r.five[0]), percentText(r.five[2]), r.confN ? share(r.up, r.confN) : '–', r.flowN ? percentText(r.changed) : '–', percentText(r.none)] })), '학생 고르기별 결과')}
       <p class="meta">위의 반 조건은 이 표에 적용되지 않습니다(명제 조건만 따름). 확인한 답이 적으면 비율이 크게 흔들립니다.</p>`,
   });
@@ -303,6 +311,7 @@ export function answerOverviewCard(all, view, usable, href) {
   ].filter(Boolean).join(' ');
   return `<article class="panel an-card an-card--wide" aria-labelledby="ov-answers">${head}
     <p class="dash-card__answer">${escapeHtml(bits)}</p>
+    ${explainFold(paperNote('answers', 'answerOverviewNote'), '이 칸 풀어 읽기: 무엇을 보여 주나요?')}
     <div class="ov-survey ov-score">
       <div class="dash-hero__main"><span class="dash-hero__eyebrow">평균 확신 (별 1~5개) · 나 → AI → 최종</span>${bigStars(d.conf.all.v)}
         <p class="meta">확신이 오른 증명 ${c13.up}개, 같은 증명 ${c13.same}개, 내린 증명 ${c13.down}개(최종 − 1차시).</p></div>

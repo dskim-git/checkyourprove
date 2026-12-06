@@ -12,6 +12,7 @@ import { flushPaper, isConfirmed, paperItems, paperStats, paperSurveys } from '.
 import { bindChartTips } from '../../ui/charts.js';
 import { handleJump } from '../../ui/dashboard.js';
 import { escapeHtml } from '../../ui/dom.js';
+import { loadPaperNotes, paperNotesReady } from './paperNotes.js';
 import { downloadCsv, paperChrome, withPaper } from './paperParts.js';
 import { scoreCsv, scoreOverviewCard, scoreSection, scoreStudentsCsv } from './paperScoreView.js';
 import { answerCsv, answerOverviewCard, answerSection, answerUnitsCsv } from './paperAnswerView.js';
@@ -197,6 +198,8 @@ export function renderPaperAnalysis(root, [tabId] = []) {
       keep('gnew');
     };
     draw();
+    // 분석 풀이 글은 따로 불러온 뒤 다시 그린다(못 불러와도 분석은 그대로 보인다)
+    if (!paperNotesReady()) loadPaperNotes().then(() => { if (alive) keep(); }, () => {});
     const stopTips = bindChartTips(root);
     root.addEventListener('change', onChange);
     root.addEventListener('click', onClick);

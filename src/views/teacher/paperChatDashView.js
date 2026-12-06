@@ -11,8 +11,9 @@ import { CHAT_TAGS } from '../../services/paperReflectStats.js';
 import { paperChats } from '../../state/paperStore.js';
 import { columns, wordCloud } from '../../ui/charts.js';
 import { notice } from '../../ui/components.js';
-import { choiceChips, dashCard, dashTable, findings, glossary, jumpBar, rateBars, signedNum, stackedBars } from '../../ui/dashboard.js';
+import { choiceChips, dashCard, dashTable, explainFold, findings, glossary, jumpBar, rateBars, signedNum, stackedBars } from '../../ui/dashboard.js';
 import { escapeHtml } from '../../ui/dom.js';
+import { paperNote } from './paperNotes.js';
 import { statementHtml } from '../../ui/mathText.js';
 
 const n1 = (v) => (Number.isFinite(v) ? v.toFixed(1) : '–');
@@ -96,6 +97,7 @@ function useCard(d) {
     id: 'ch-use',
     question: '학생들은 MIZOU를 얼마나, 어떻게 썼나?',
     answer,
+    note: paperNote('chat', 'useNote', d),
     body: `${d.n ? columns({ title: '학생이 보낸 말의 수', note: `대화 ${d.n}개입니다. 인사처럼 짧은 말도 셌습니다.`, bins: d.turns.bins.map((b) => ({ label: b.label, full: `${b.label}개`, count: b.count, tip: `${b.label}개: ${b.count}명` })), axisLabel: '학생 한 명이 보낸 말의 수', unit: '명' }) : ''}
       ${stackedBars({ title: '학생이 보낸 말의 길이(%)', note: '글자 수는 공백을 뺀 것이고, 오른쪽은 중앙값입니다.', levels: LENGTH_LEVELS, wide: true, groups: [{ label: '말의 길이', rows: byClassRows.map((r) => ({ label: r.label, shares: MESSAGE_LENGTH_BINS.map((b) => (r.lens.length ? r.lens.filter(b.test).length / r.lens.length : 0)), counts: MESSAGE_LENGTH_BINS.map((b) => r.lens.filter(b.test).length), value: r.lens.length ? `${[...r.lens].sort((a, b) => a - b)[Math.floor((r.lens.length - 1) / 2)]}자` : '–', sub: `${r.lens.length}개` })) }] })}
       ${dashTable(['', '대화(명제 단위)', '학생이 보낸 말(평균)', 'AI의 말(평균)'], d.byProp.map((p) => ({ head: `명제 ${p.prop}`, cells: [`${p.n}개`, n1(p.turns), n1(p.aiTurns)] })), '명제별 말의 수')}
@@ -105,7 +107,7 @@ function useCard(d) {
 }
 
 function tagCard(d) {
-  if (!d.done) return dashCard({ id: 'ch-tags', question: '어떤 질문과 반응이 많았나?', answer: '확인을 끝낸 대화가 아직 없어 태그 결과는 나오지 않습니다.', body: '' });
+  if (!d.done) return dashCard({ id: 'ch-tags', question: '어떤 질문과 반응이 많았나?', answer: '확인을 끝낸 대화가 아직 없어 태그 결과는 나오지 않습니다.', note: paperNote('chat', 'tagNote', d), body: '' });
   const student = d.tagRows.filter((t) => t.scope === 'student');
   const top = [...student].sort((a, b) => b.chats - a.chats)[0];
   const answer = `확인한 대화 ${d.done}개 중 학생 태그가 하나라도 붙은 대화는 ${d.anyTag}개(${share(d.anyTag, d.done)})입니다.${top?.chats ? ` 가장 많이 붙은 것은 "${top.label}"(${top.chats}개 대화)입니다.` : ''}`;
@@ -114,6 +116,7 @@ function tagCard(d) {
     id: 'ch-tags',
     question: '어떤 질문과 반응이 많았나? (태그)',
     answer,
+    note: paperNote('chat', 'tagNote', d),
     body: `${rateBars({ title: '태그가 붙은 대화의 비율', note: '대화 하나에 어느 명제에서든 붙었으면 셉니다. 학생 태그는 학생의 말에, "AI 답에 오류"는 AI의 말에, "AI 주장에 끌려감"은 대화 전체에 붙입니다.', series: [{ key: 'v', label: '태그가 붙은 대화', tone: 'a' }], rows: d.tagRows.map((t) => ({ label: t.label, sub: t.desc, values: { v: { k: t.chats, n: d.done } } })) })}
       ${dashTable(['태그', '대화 수', ...d.byProp.map((p) => `명제 ${p.prop}`), '붙은 말 수'], d.tagRows.map((t) => ({ head: t.label, cells: [`${t.chats}개`, ...t.byProp.map((x) => `${x.k}/${x.n}`), t.messages == null ? '–' : `${t.messages}/${d.studentMsgsDone}`] })), '태그별 결과')}
       ${d.pairs.length ? `<h3 class="grade-sub__title">한 대화에 함께 붙은 학생 태그</h3>${dashTable(['함께 붙은 두 태그', '대화 수'], d.pairs.map((p) => ({ head: p.ids.map(tagName).join(' + '), cells: [`${p.count}개`] })), '함께 붙은 태그')}` : ''}
@@ -123,7 +126,7 @@ function tagCard(d) {
 
 function aiCard(d) {
   const e = d.errors;
-  if (!e.units) return dashCard({ id: 'ch-ai', question: 'AI의 답에는 오류가 있었나, 학생은 알아챘나?', answer: '확인한 대화에서 비교할 명제가 아직 없습니다.', body: '' });
+  if (!e.units) return dashCard({ id: 'ch-ai', question: 'AI의 답에는 오류가 있었나, 학생은 알아챘나?', answer: '확인한 대화에서 비교할 명제가 아직 없습니다.', note: paperNote('chat', 'aiNote', d), body: '' });
   const answer = e.err
     ? `확인한 대화의 명제 ${e.units}개 중 AI 답에 오류가 있다고 본 명제는 ${e.err}개(${share(e.err, e.units)})입니다. 그 가운데 학생이 대화에서 오류를 짚은 것은 ${of(e.pointed.err.k, e.pointed.err.n)}, "AI 주장에 끌려감"이 붙은 것은 ${of(e.led.err.k, e.led.err.n)}입니다.`
     : `확인한 대화의 명제 ${e.units}개에서 AI 답에 오류가 있다고 본 것은 없습니다.`;
@@ -131,6 +134,7 @@ function aiCard(d) {
     id: 'ch-ai',
     question: 'AI의 답에는 오류가 있었나, 학생은 알아챘나?',
     answer,
+    note: paperNote('chat', 'aiNote', d),
     body: `${rateBars({ title: '명제별로 AI 답에 오류가 있었던 비율', series: [{ key: 'v', label: '오류가 있다고 본 명제', tone: 'a' }], rows: [{ label: '전체', strong: true, values: { v: { k: e.err, n: e.units } } }, ...e.byProp.filter((p) => p.n).map((p) => ({ label: `명제 ${p.prop}`, values: { v: { k: p.k, n: p.n } } }))] })}
       ${e.err ? rateBars({ title: 'AI 답에 오류가 있었는지에 따른 학생의 반응', series: [{ key: 'pointed', label: '대화에서 오류를 짚음', tone: 'a' }, { key: 'led', label: 'AI 주장에 끌려감', tone: 'b' }], rows: [{ label: 'AI 답에 오류가 있던 명제', strong: true, values: { pointed: e.pointed.err, led: e.led.err } }, { label: '오류가 없던 명제', values: { pointed: e.pointed.none, led: e.led.none } }] }) : ''}
       ${e.wroteFix.err.n + e.wroteFix.none.n ? rateBars({ title: '3차시에 "AI 증명에서 보완할 점"을 쓴 비율', note: '"없음"·"모름"은 쓰지 않은 것으로 셉니다. 보완할 점의 내용이 맞는지는 서술 답 탭에서 읽어야 합니다.', series: [{ key: 'v', label: '보완할 점을 씀', tone: 'a' }], rows: [{ label: 'AI 답에 오류가 있던 명제', values: { v: e.wroteFix.err } }, { label: '오류가 없던 명제', values: { v: e.wroteFix.none } }] }) : ''}
@@ -139,13 +143,14 @@ function aiCard(d) {
 }
 
 function copyCard(d) {
-  if (!d.copyN) return dashCard({ id: 'ch-copy', question: '2차시에 AI의 증명을 어떻게 옮겨 적었나?', answer: '옮겨 적은 방법을 비교한 증명이 아직 없습니다(대화 확인 화면에서 고릅니다).', body: '' });
+  if (!d.copyN) return dashCard({ id: 'ch-copy', question: '2차시에 AI의 증명을 어떻게 옮겨 적었나?', answer: '옮겨 적은 방법을 비교한 증명이 아직 없습니다(대화 확인 화면에서 고릅니다).', note: paperNote('chat', 'copyNote', d), body: '' });
   const top = [...d.copy].sort((a, b) => b.n - a.n)[0];
   const answer = `비교한 증명 ${d.copyN}개 중 "${top.label}"가 ${top.n}개(${share(top.n, d.copyN)})로 가장 많습니다.`;
   return dashCard({
     id: 'ch-copy',
     question: '2차시에 AI의 증명을 어떻게 옮겨 적었나?',
     answer,
+    note: paperNote('chat', 'copyNote', d),
     body: `${rateBars({ title: '옮겨 적은 방법', series: [{ key: 'v', label: '증명의 비율', tone: 'a' }], rows: d.copy.map((c) => ({ label: c.label, values: { v: { k: c.n, n: d.copyN } } })) })}
       ${dashTable(['고른 방법', '증명 수', 'AI 답과 겹침(평균)', '옮긴 증명 길이 ÷ AI 답 길이(평균)', '겹침을 잰 증명'], d.copy.filter((c) => c.n).map((c) => ({ head: c.label, cells: [`${c.n}개`, pc(c.match), pc(c.length), `${c.matched}개`] })), '옮겨 적은 방법과 AI 답 겹침')}
       <p class="meta">"AI 답과 겹침"은 옮겨 적은 증명의 연속한 두 글자 묶음 가운데 가장 비슷한 AI 답에도 있는 비율입니다. 선생님이 고른 방법과 겹침이 함께 움직이면(거의 그대로일수록 겹침이 큼) 고른 기준이 글과 맞는다고 볼 수 있습니다. 같은 식을 쓰면 겹치므로 베꼈다는 뜻은 아닙니다. 옮겨 적은 방법이 점수·반영 비율과 이어지는지는 "반영 비율과 자기 진단" 탭에서 봅니다.</p>`,
@@ -198,6 +203,7 @@ function notesCard(d, m) {
       id: 'ch-notes',
       question: '대화 메모에서 읽은 특이점은?',
       answer: d.n ? '대화 메모가 아직 없습니다. 특징이 있는 대화에 메모를 남기면, 그 대화가 숫자로도 다른지와 메모의 주제를 여기서 볼 수 있습니다.' : '',
+      note: paperNote('chat', 'notesNote', d, m),
       body: overlookedHtml(m),
     });
   }
@@ -220,6 +226,7 @@ function notesCard(d, m) {
     id: 'ch-notes',
     question: '대화 메모에서 읽은 특이점은?',
     answer,
+    note: paperNote('chat', 'notesNote', d, m),
     body: `${m.themes.length ? rateBars({ title: '메모에 많이 나온 주제', note: '메모의 낱말로 찾은 주제(초안)입니다. 한 메모가 여러 주제에 들 수 있어 비율을 더하면 100%를 넘을 수 있습니다.', series: [{ key: 'v', label: '그 주제가 나온 메모', tone: 'a' }], rows: m.themes.map((t) => ({ label: t.label, sub: t.desc, values: { v: { k: t.memos.length, n: m.n } } })) }) : notice('eye', '낱말 규칙으로 찾은 주제가 없습니다', '메모의 낱말이 정해 둔 주제와 맞지 않았습니다. 아래에서 메모를 직접 읽어 보세요.')}
       <div class="open-groups">${m.themes.map((t) => `<details class="ref-card open-group"><summary><span>${escapeHtml(t.label)}</span><span class="num">${t.memos.length}개</span></summary>
         <ul class="open-answers">${t.memos.map((x) => `<li><span class="open-answer__who">${chatLink(x.code)}<span class="meta">말 ${x.turns}개</span></span><span class="open-answer__text">${marked(x.note, [t.id])}</span></li>`).join('')}</ul></details>`).join('')}
@@ -242,6 +249,7 @@ function studentsCard(d) {
     id: 'ch-students',
     question: '대화 한 개씩 보면?',
     answer: `대화 ${d.n}개입니다. 연구 번호 순서입니다.`,
+    note: paperNote('chat', 'studentsNote', d),
     body: `<details class="disclosure"><summary>대화별 표 (${d.n}개)</summary>
       ${dashTable(['연구 번호', '반', '상태', '학생의 말', 'AI의 말', '태그', '옮겨 적은 방법', '메모'], [...d.rows].sort((a, b) => a.code.localeCompare(b.code)).map((r) => ({ head: r.code, cells: [`${r.klass}반`, r.done ? '확인함' : '확인 전', `${r.turns}개`, `${r.aiTurns}개`, r.done && r.tags.size ? escapeHtml([...r.tags].map(tagName).join(', ')) : r.done ? '없음' : '–', escapeHtml([...new Set(r.units.map((u) => u.copy).filter(Boolean))].map(copyName).join(', ') || '–'), r.note ? '있음' : '–'] })), '대화별 요약').replace(/<th scope="row">(P\d\d)<\/th>/g, '<th scope="row"><a href="#/admin/paper/chats/$1">$1</a></th>')}
       <p class="meta">연구 번호를 누르면 대화 확인 화면으로 갑니다.</p></details>`,
@@ -305,6 +313,7 @@ export function chatOverviewCard(all, view, href) {
   const tags = d.tagRows.filter((t) => t.chats).sort((a, b) => b.chats - a.chats).slice(0, 5);
   return `<article class="panel an-card an-card--wide" aria-labelledby="ov-chat">${head}
     <p class="dash-card__answer">${escapeHtml(bits)}</p>
+    ${explainFold(paperNote('chat', 'chatOverviewNote'), '이 칸 풀어 읽기: 무엇을 보여 주나요?')}
     <div class="ov-survey ov-score">
       <div class="dash-hero__main"><span class="dash-hero__eyebrow">학생 한 명이 보낸 말 (중앙값)</span>
         <span class="dash-hero__value"><span>${d.turns.median ?? '–'}개</span></span>

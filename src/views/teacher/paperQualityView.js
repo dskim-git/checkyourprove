@@ -8,10 +8,11 @@ import { agreement, aiQuality, biasGroups, drift, kappaWord, PAIRS, pairRows, pr
 import { pText } from '../../services/paperSurveyStats.js';
 import { columns } from '../../ui/charts.js';
 import { notice } from '../../ui/components.js';
-import { choiceChips, dashCard, dashTable, findings, foldTable, forest, glossary, jumpBar, pairPlot, percentText, rateBars, signedNum, stackedBars, stageDots } from '../../ui/dashboard.js';
+import { choiceChips, dashCard, dashTable, explainFold, findings, foldTable, forest, glossary, jumpBar, pairPlot, percentText, rateBars, signedNum, stackedBars, stageDots } from '../../ui/dashboard.js';
 import { escapeHtml } from '../../ui/dom.js';
 import { statementHtml } from '../../ui/mathText.js';
 import { reviewHref } from './paperParts.js';
+import { paperNote } from './paperNotes.js';
 
 const n1 = (v) => (Number.isFinite(v) ? v.toFixed(1) : '–');
 const n2 = (v) => (Number.isFinite(v) ? v.toFixed(2) : '–');
@@ -98,7 +99,7 @@ function progressCard(d) {
   const days = pg.days.slice(-14);
   const answer = `채점자 1이 ${pg.raters[0].n}개, 채점자 2가 ${pg.raters[1].n}개, 채점자 3이 ${pg.raters[2].n}개를 채점했습니다(전체 ${pg.items}개). ${pg.days.length ? `채점자 1이 채점한 날은 ${pg.days.length}일입니다.` : ''}`;
   return dashCard({
-    id: 'qc-progress',
+    id: 'qc-progress', note: paperNote('quality', 'progressNote', d),
     question: '채점은 어디까지 됐나?',
     answer,
     body: `${rateBars({ title: '채점자별로 채점한 증명', series: [{ key: 'v', label: '채점을 끝낸 증명', tone: 'a' }], rows: pg.raters.map((r) => ({ label: r.label, values: { v: { k: r.n, n: r.total } } })) })}
@@ -109,11 +110,11 @@ function progressCard(d) {
 
 function agreeCard(d) {
   const { ag, pair } = d;
-  if (!ag.n) return dashCard({ id: 'qc-agree', question: '두 채점자는 얼마나 같게 채점했나?', answer: `${who(pair)}${ga(pair)} 모두 채점을 끝낸 증명이 아직 없습니다. 위에서 다른 채점자 쌍을 고르거나, 블라인드 채점을 더 진행해 주세요.`, body: '' });
+  if (!ag.n) return dashCard({ id: 'qc-agree', note: paperNote('quality', 'agreeNote', d), question: '두 채점자는 얼마나 같게 채점했나?', answer: `${who(pair)}${ga(pair)} 모두 채점을 끝낸 증명이 아직 없습니다. 위에서 다른 채점자 쌍을 고르거나, 블라인드 채점을 더 진행해 주세요.`, body: '' });
   const answer = `${who(pair)}의 합계 점수가 같은 증명은 ${of(Math.round(ag.exact * ag.n), ag.n)}이고, 1점 이내는 ${percentText(ag.near)}입니다. 합계 차이의 평균(절댓값)은 ${n1(ag.meanAbs)}점이며, 한쪽이 평균 ${s1(ag.bias)}점 ${ag.bias >= 0 ? '높게' : '낮게'} 채점했습니다(${short(pair.a)} − ${short(pair.b)}). ICC는 ${ag.icc == null ? '계산할 수 없음' : `${n2(ag.icc)}(${kappaWord(ag.icc)})`}입니다.`;
   const exactRows = ag.criteria.filter((c) => c.n).map((c) => ({ label: c.title, sub: `${c.max}점 만점 · 가중 카파 ${n2(c.kappa)}`, values: { v: { k: Math.round(c.exact * c.n), n: c.n } } }));
   return dashCard({
-    id: 'qc-agree',
+    id: 'qc-agree', note: paperNote('quality', 'agreeNote', d),
     question: '두 채점자는 얼마나 같게 채점했나?',
     answer,
     body: `${pairPlot({ title: `합계 점수: ${short(pair.a)}와 ${short(pair.b)}`, note: '점 하나(숫자는 겹친 증명 수)가 증명입니다. 대각선 위쪽은 가로쪽 채점자보다 세로쪽 채점자가 높게 채점한 증명입니다.', points: ag.points, low: 0, high: 10, xName: short(pair.a), yName: short(pair.b), measure: '합계', words: { up: `${short(pair.b)}${iga(pair.b)} 높음`, down: `${short(pair.a)}${iga(pair.a)} 높음`, legend: [`${short(pair.b)}${iga(pair.b)} 높음`, '같음', `${short(pair.a)}${iga(pair.a)} 높음`], change: `${short(pair.b)} − ${short(pair.a)}` } })}
@@ -136,15 +137,15 @@ function agreeCard(d) {
 
 function biasCard(d) {
   const { bias, pair } = d;
-  if (!bias) return dashCard({ id: 'qc-bias', question: '차시와 AI 채점을 알고 채점한 영향은?', answer: '위에서 채점자 1과 블라인드 채점자의 쌍(채점자 1·2 또는 1·3)을 고르면 볼 수 있습니다.', body: '' });
+  if (!bias) return dashCard({ id: 'qc-bias', note: paperNote('quality', 'biasNote', d), question: '차시와 AI 채점을 알고 채점한 영향은?', answer: '위에서 채점자 1과 블라인드 채점자의 쌍(채점자 1·2 또는 1·3)을 고르면 볼 수 있습니다.', body: '' });
   const rows = [...bias.stages, ...bias.ai, ...bias.props].filter((g) => g.n);
-  if (!rows.length) return dashCard({ id: 'qc-bias', question: '차시와 AI 채점을 알고 채점한 영향은?', answer: `${who(pair)}${ga(pair)} 함께 채점한 증명이 없습니다.`, body: '' });
+  if (!rows.length) return dashCard({ id: 'qc-bias', note: paperNote('quality', 'biasNote', d), question: '차시와 AI 채점을 알고 채점한 영향은?', answer: `${who(pair)}${ga(pair)} 함께 채점한 증명이 없습니다.`, body: '' });
   const stageRows = bias.stages.filter((g) => g.n);
   const clear = rows.filter((g) => g.lo != null && (g.lo > 0 || g.hi < 0));
   const answer = `채점자 1이 블라인드 채점자보다 높게 채점한 정도(1 − ${short(pair.b)})는 ${stageRows.map((g) => `${g.label} ${s1(g.mean)}점`).join(', ')}입니다.${clear.length ? ` 95% 구간이 0을 지나지 않는 것: ${clear.map((g) => `${g.label}(${s1(g.mean)})`).join(', ')}.` : ' 구간이 0을 지나지 않는, 분명한 차이는 없습니다.'}`;
   const toRow = (g) => ({ label: g.label, sub: `증명 ${g.n}개`, value: g.mean, lo: g.lo, hi: g.hi, clear: g.lo != null && (g.lo > 0 || g.hi < 0) });
   return dashCard({
-    id: 'qc-bias',
+    id: 'qc-bias', note: paperNote('quality', 'biasNote', d),
     question: '차시와 AI 채점을 알고 채점한 영향은?',
     answer,
     body: `${forest({ title: `채점자 1 − ${short(pair.b)}의 합계 점수 평균 차이와 95% 구간`, note: '+이면 차시를 알고 채점한 채점자 1이 더 높게 채점했습니다. 구간은 증명을 다시 뽑아 구했고, 증명이 3개보다 적으면 그리지 않습니다.', rows: rows.map(toRow), digits: 1, left: '← 채점자 1이 낮음', right: '채점자 1이 높음 →', zeroName: '차이 없음' })}
@@ -155,12 +156,12 @@ function biasCard(d) {
 
 function aiCard(d) {
   const { ai } = d;
-  if (!ai.n) return dashCard({ id: 'qc-ai', question: 'AI 채점 제안은 얼마나 맞았고, 점수에 영향을 줬나?', answer: 'AI 채점 제안을 받고 채점을 끝낸 증명이 아직 없습니다.', body: '' });
+  if (!ai.n) return dashCard({ id: 'qc-ai', note: paperNote('quality', 'aiNote', d), question: 'AI 채점 제안은 얼마나 맞았고, 점수에 영향을 줬나?', answer: 'AI 채점 제안을 받고 채점을 끝낸 증명이 아직 없습니다.', body: '' });
   const a = ai.after;
   const answer = `AI 제안의 합계가 확정한 점수와 같은 증명은 ${of(Math.round(a.exact * a.n), a.n)}, 1점 이내는 ${percentText(a.near)}이고 평균 ${s1(a.bias)}점(AI − 확정)입니다.${ai.beforeN ? ` AI를 보기 전 점수를 남긴 ${ai.beforeN}개에서는 보기 전 점수와 AI가 같은 증명이 ${share(ai.sameAsAi.before, ai.sameAsAi.n)}, 확정 점수와 AI가 같은 증명이 ${share(ai.sameAsAi.after, ai.sameAsAi.n)}로 ${ai.sameAsAi.after > ai.sameAsAi.before ? '늘었습니다' : ai.sameAsAi.after < ai.sameAsAi.before ? '줄었습니다' : '같습니다'}.` : ''}`;
   const rowsAgree = [{ label: '합계가 같음', values: { a: { k: Math.round(a.exact * a.n), n: a.n }, b: ai.before.n ? { k: Math.round(ai.before.exact * ai.before.n), n: ai.before.n } : { k: 0, n: 0 } } }, { label: '합계가 1점 이내', values: { a: { k: Math.round(a.near * a.n), n: a.n }, b: ai.before.n ? { k: Math.round(ai.before.near * ai.before.n), n: ai.before.n } : { k: 0, n: 0 } } }];
   return dashCard({
-    id: 'qc-ai',
+    id: 'qc-ai', note: paperNote('quality', 'aiNote', d),
     question: 'AI 채점 제안은 얼마나 맞았고, 점수에 영향을 줬나?',
     answer,
     body: `${rateBars({ title: 'AI 제안과 선생님 점수가 얼마나 같은가', note: `확정한 점수는 AI 제안을 본 뒤의 점수입니다. 보기 전 점수는 처음 AI를 보기 전에 고른 점수가 온전히 남은 ${ai.beforeN}개로 셉니다(AI 제안 ${ai.n}개 중).`, series: [{ key: 'a', label: 'AI 제안 ↔ 확정한 점수', tone: 'a' }, { key: 'b', label: 'AI 제안 ↔ AI를 보기 전 점수', tone: 'b' }], rows: rowsAgree })}
@@ -175,11 +176,11 @@ function aiCard(d) {
 
 function readingCard(d) {
   const { rd } = d;
-  if (!rd.n) return dashCard({ id: 'qc-reading', question: 'AI 판독은 얼마나 맞았나?', answer: '판독을 확인하고 채점을 끝낸 증명이 아직 없습니다.', body: '' });
+  if (!rd.n) return dashCard({ id: 'qc-reading', note: paperNote('quality', 'readingNote', d), question: 'AI 판독은 얼마나 맞았나?', answer: '판독을 확인하고 채점을 끝낸 증명이 아직 없습니다.', body: '' });
   const answer = `AI가 읽은 글이 그대로 맞은 증명은 ${of(rd.all.counts[0], rd.n)}, 글자만 다른 증명은 ${share(rd.all.counts[1], rd.n)}, 수식·논리가 달라진 증명은 ${share(rd.all.counts[2], rd.n)}(${rd.all.counts[2]}개)입니다.`;
   const rows = [rd.all, ...rd.stages, ...rd.props];
   return dashCard({
-    id: 'qc-reading',
+    id: 'qc-reading', note: paperNote('quality', 'readingNote', d),
     question: 'AI 판독은 얼마나 맞았나?',
     answer,
     body: `${stackedBars({ title: '판독 확인 결과(%)', note: '채점을 끝내고 판독을 확인한 증명의 처음 판독 글을 기준으로 선생님이 고른 결과입니다.', levels: READING_LEVELS, wide: true, groups: [{ label: '판독 결과', rows: rows.filter((r, i) => i === 0 || r.n).map((r) => ({ label: r.label, shares: r.shares, counts: r.counts, value: percentText(r.exact), sub: `${r.n}개` })) }] })}
@@ -192,7 +193,7 @@ function recheckCard(d) {
   const { re, pair, ag } = d;
   const answer = ag.n ? `${who(pair)}의 합계가 3점 이상 다르거나 어느 기준이 2점 이상 다른 증명은 ${re.length}개입니다(함께 채점한 ${ag.n}개 중 ${share(re.length, ag.n)}).` : '두 채점자가 함께 채점한 증명이 없어 다시 살펴볼 증명을 고를 수 없습니다.';
   return dashCard({
-    id: 'qc-recheck',
+    id: 'qc-recheck', note: paperNote('quality', 'recheckNote', d),
     question: '다시 살펴볼 증명은?',
     answer,
     body: re.length ? `<div class="table-wrap" role="region" aria-label="다시 살펴볼 증명" tabindex="0"><table class="data-table data-table--compact dash-table">
@@ -204,11 +205,11 @@ function recheckCard(d) {
 
 function driftCard(d) {
   const { dr } = d;
-  if (!dr.parts.length) return dashCard({ id: 'qc-drift', question: '채점이 시간에 따라 달라졌나?', answer: `채점 시각이 남은 증명이 ${dr.n}개라 아직 나눠 볼 수 없습니다(12개부터).`, body: '' });
+  if (!dr.parts.length) return dashCard({ id: 'qc-drift', note: paperNote('quality', 'driftNote', d), question: '채점이 시간에 따라 달라졌나?', answer: `채점 시각이 남은 증명이 ${dr.n}개라 아직 나눠 볼 수 없습니다(12개부터).`, body: '' });
   const [a, , c] = dr.parts;
   const answer = `채점자 1이 채점한 ${dr.n}개를 채점한 순서대로 셋으로 나눈 평균 합계는 ${dr.parts.map((p) => `${n1(p.mean)}점`).join(' → ')}입니다(마지막이 처음보다 ${s1(c.mean - a.mean)}점).`;
   return dashCard({
-    id: 'qc-drift',
+    id: 'qc-drift', note: paperNote('quality', 'driftNote', d),
     question: '채점이 시간에 따라 달라졌나?',
     answer,
     body: `${stageDots({ title: '채점한 순서별 평균 합계(차시별)', note: '차시마다 따로 평균했습니다. 한 줄에 점이 없으면 그 시기에 그 차시를 채점하지 않은 것입니다.', rows: dr.parts.map((p) => ({ label: p.label, sub: `${p.n}개`, values: p.v })), high: 10, delta: false })}
@@ -272,6 +273,7 @@ export function qualityOverviewCard(all, view, href) {
   ].filter(Boolean).join(' ');
   return `<article class="panel an-card" aria-labelledby="ov-quality">${head}
     <p class="dash-card__answer">${escapeHtml(bits)}</p>
+    ${explainFold(paperNote('quality', 'qualityOverviewNote'), '이 칸 풀어 읽기: 무엇을 보여 주나요?')}
     <p class="meta">채점을 끝낸 증명 ${pg.raters[0].n}개 / ${pg.items}개(채점자 1), 답을 확인한 활동지 ${pg.confirmed}개.</p>
   </article>`;
 }

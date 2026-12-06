@@ -7,8 +7,9 @@ import { studentSummaries } from '../../services/paperStudents.js';
 import { classCompare, correlation, effectWord, LINK_MIN, pText, surveyDetail, verdict } from '../../services/paperSurveyStats.js';
 import { columns } from '../../ui/charts.js';
 import { notice } from '../../ui/components.js';
-import { choiceChips, dashCard, dashTable, dumbbell, findings, foldTable, forest, glossary, josa, jumpBar, likertBars, pairPlot, percentText, signedNum, verdictBadge } from '../../ui/dashboard.js';
+import { choiceChips, dashCard, dashTable, dumbbell, explainFold, findings, foldTable, forest, glossary, josa, jumpBar, likertBars, pairPlot, percentText, signedNum, verdictBadge } from '../../ui/dashboard.js';
 import { escapeHtml } from '../../ui/dom.js';
+import { paperNote } from './paperNotes.js';
 
 const n2 = (v) => (Number.isFinite(v) ? v.toFixed(2) : '–'); // 변화가 모두 같으면 dz처럼 계산할 수 없는 값이 있다
 const range = (f) => `${signedNum(f.lo)} ~ ${signedNum(f.hi)}`;
@@ -105,6 +106,7 @@ function factorCard(b) {
     id: 'sv-factors',
     question: '어느 영역이 얼마나 올랐나?',
     answer: factorSentence(b.factors),
+    note: paperNote('survey', 'factorNote', b),
     body: `${dumbbell({ title: '사전 평균과 사후 평균', rows: rows.map((f, i) => ({ label: label(f, i), pre: f.pre, post: f.post, strong: !i })) })}
       ${forest({ title: '평균 변화(사후 − 사전)와 95% 신뢰구간', note: '선이 0을 지나지 않으면 변화의 방향을 어느 정도 믿을 수 있습니다.', rows: rows.map((f, i) => ({ label: label(f, i), sub: `효과크기 ${effectWord(f.dz)}`, value: f.diff, lo: f.lo, hi: f.hi, clear: f.lo > 0 || f.hi < 0, strong: !i })), left: '← 사전이 높음', right: '사후가 높음 →' })}
       ${dashTable(head, body, '영역별 설문 결과')}
@@ -130,6 +132,7 @@ function distributionCard(b) {
     id: 'sv-dist',
     question: '응답은 어느 쪽으로 옮겨 갔나?',
     answer,
+    note: paperNote('survey', 'distributionNote', b),
     body: `${likertBars({ title: '1~5점 응답이 차지하는 비율(%)', note: '영역에 속한 문항의 응답을 모두 모아 센 비율입니다. 평균이 같아도 분포는 다를 수 있습니다.', groups })}`,
   });
 }
@@ -147,6 +150,7 @@ function itemCard(b) {
     id: 'sv-items',
     question: '어떤 문항이 많이 올랐나?',
     answer,
+    note: paperNote('survey', 'itemNote', b),
     body: `<div class="dz-wide">${dumbbell({ title: '가장 많이 오른 5문항', rows: sorted.slice(0, 5).map((f) => ({ label: itemName(f.name), pre: f.pre, post: f.post })) })}
       ${dumbbell({ title: '가장 적게 오른 5문항', rows: sorted.slice(-5).reverse().map((f) => ({ label: itemName(f.name), pre: f.pre, post: f.post })) })}</div>
       <details class="disclosure"><summary>${b.items.length}문항 모두 보기(변화가 큰 순서)</summary>
@@ -166,6 +170,7 @@ function studentCard(b) {
     id: 'sv-students',
     question: '누가 올랐나? 학생 한 명씩 보기',
     answer,
+    note: paperNote('survey', 'studentNote', b),
     body: `<div class="dash-split">
         ${pairPlot({ title: '사전 평균과 사후 평균', note: '점 하나(숫자는 겹친 학생 수)가 학생입니다. 대각선 위쪽은 사후가 높은 학생입니다.', points: students.map((s) => ({ x: s.pre, y: s.post, label: s.code })) })}
         ${columns({ title: '평균 변화가 어느 정도인 학생이 몇 명인가', bins: bins.map((x) => ({ label: x.label, full: x.full, count: x.count, tip: `${x.full}: ${x.count}명` })), unit: '명', axisLabel: '사후 평균 − 사전 평균' })}
@@ -199,6 +204,7 @@ function robustCard(survey, surveys, b) {
     id: 'sv-robust',
     question: '학생을 다르게 골라도 결과가 같은가?',
     answer,
+    note: paperNote('survey', 'robustNote', b, sets, classes),
     body: `${forest({ title: '전체 20문항의 평균 변화: 학생 고르기별', rows: sets.map((x) => ({ label: x.set.label, sub: `${x.set.n}명`, value: x.all.diff, lo: x.all.lo, hi: x.all.hi, clear: x.all.lo > 0 || x.all.hi < 0, strong: x.set.id === b.set.id })), left: '← 사전이 높음', right: '사후가 높음 →' })}
       <h3 class="grade-sub__title">영역별 변화와 판정</h3>
       ${dashTable(['영역', ...sets.map((x) => `${x.set.label} (${x.set.n}명)`)], cross, '학생 고르기별 영역 결과')}
@@ -241,6 +247,7 @@ function linkCard(b) {
     id: 'sv-link',
     question: '설문 응답은 실제 증명 활동과 이어지는가? (탐색)',
     answer,
+    note: paperNote('survey', 'linkNote', b, rows),
     body: `${ready.length ? forest({ title: '순위 상관 ρ와 어림한 95% 신뢰구간', rows: ready.map((r) => ({ label: r.label, sub: `${r.c.n}명`, value: r.c.rho, lo: r.c.lo, hi: r.c.hi, clear: r.c.lo > 0 || r.c.hi < 0 })), left: '← 반대로', right: '함께 →', zeroName: '관계 없음' }) : ''}
       ${dashTable(['비교', '묻는 것', '학생 수', '순위 상관 ρ', '읽기'], rows.map((r) => ({ head: r.label, cells: [`<span class="dash-wrap">${escapeHtml(r.ask)}</span>`, `${r.c.n}명`, r.c.rho == null ? '–' : n2(r.c.rho), escapeHtml(linkReading(r.c))] })), '설문과 활동지 결과의 관계')}
       <p class="meta">점수는 채점자 1이 채점을 끝낸 것만 쓰고, 학생마다 1차시와 3차시를 모두 채점한 명제의 평균을 씁니다. 반영 비율은 확인하지 않은 판독도 들어 있습니다. 결과를 본 뒤에 더한 탐색 분석이므로 가설을 세우는 데에만 쓰세요. 채점이 늘면 값이 바뀝니다.</p>`,
@@ -307,6 +314,7 @@ export function surveyOverviewCard(survey, surveys, href) {
   const { all, factors, set } = b;
   return `<article class="panel an-card an-card--wide" aria-labelledby="ov-survey">${head}
     <p class="dash-card__answer">${escapeHtml(`${headlineText(all)} ${factorSentence(factors)}`)}</p>
+    ${explainFold(paperNote('survey', 'surveyOverviewNote'), '이 칸 풀어 읽기: 무엇을 보여 주나요?')}
     <div class="ov-survey">
       <div>${bigChange(all)}
         <p class="meta">AI 리터러시 20문항, 사전과 사후를 모두 낸 학생 ${set.n}명. 효과크기 dz ${n2(all.dz)}(${effectWord(all.dz)})${all.d?.t ? `, p ${all.d.t.p < 0.001 ? '' : '= '}${pText(all.d.t.p)}` : ''}${all.d ? `. 4·5점 응답 ${percentText(all.d.dist.pre.agree)} → ${percentText(all.d.dist.post.agree)}` : ''}.</p>

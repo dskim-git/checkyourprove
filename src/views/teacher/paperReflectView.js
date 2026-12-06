@@ -11,9 +11,10 @@ import { LINK_MIN, pText } from '../../services/paperSurveyStats.js';
 import { paperChats } from '../../state/paperStore.js';
 import { columns, scatter } from '../../ui/charts.js';
 import { notice } from '../../ui/components.js';
-import { choiceChips, dashCard, dashTable, findings, foldTable, forest, glossary, jumpBar, rateBars, signedNum, stackedBars, stageDots } from '../../ui/dashboard.js';
+import { choiceChips, dashCard, dashTable, explainFold, findings, foldTable, forest, glossary, jumpBar, rateBars, signedNum, stackedBars, stageDots } from '../../ui/dashboard.js';
 import { escapeHtml } from '../../ui/dom.js';
 import { statementHtml } from '../../ui/mathText.js';
+import { paperNote } from './paperNotes.js';
 
 const n1 = (v) => (Number.isFinite(v) ? v.toFixed(1) : '–');
 const n2 = (v) => (Number.isFinite(v) ? v.toFixed(2) : '–');
@@ -125,6 +126,7 @@ function ratioCard(d, view) {
     id: 'rf-ratio',
     question: '학생들은 AI의 답을 얼마나 반영했나?',
     answer,
+    note: paperNote('reflect', 'ratioNote', d),
     body: `${o.marked ? `${columns({ title: '나의 답변 비율 분포', note: `증명 ${o.marked}개입니다. 반 칸(5%)은 바로 아래 10% 칸에 넣었습니다(예: 75%는 70%).`, bins: o.bins.map((count, k) => ({ label: String(k * 10), full: `${k * 10}%`, count, tip: `나의 답변 ${k * 10}%: ${count}개` })), axisLabel: '나의 답변 비율 (%)' })}
       ${stackedBars({ title: '반영 비율 유형별 비율(%)', note: '왼쪽 오른쪽 끝에 몰리는지 보려고 세 유형으로 나눴습니다. 오른쪽 숫자는 나의 답변 비율의 평균(학생별 평균을 낸 뒤 평균)입니다.', levels: TYPE_LEVELS, wide: true, groups: [{ label: '반영 비율 유형', rows: rows.map((r) => ({ label: r.label, shares: r.shares, counts: r.counts, value: r.mean == null ? '–' : `${Math.round(r.mean)}%`, sub: `${r.n}개` })) }] })}` : '<p class="empty-text">반영 비율을 읽은 답이 없습니다.</p>'}
       ${foldTable('반영 비율을 나타낸 방식', dashTable(['방식', '답 수', '비율'], styleRows, '반영 비율을 나타낸 방식'))}`,
@@ -145,6 +147,7 @@ function effectCard(d) {
     id: 'rf-effect',
     question: '내 답을 많이 쓴 학생은 점수가 달랐나?',
     answer,
+    note: paperNote('reflect', 'effectNote', d),
     body: `${gradedAny ? `${stageDots({ title: '반영 비율 유형별 평균 점수', note: '증명(학생 × 명제) 단위로 세 차시를 모두 채점한 것만 평균했습니다. 한 학생의 명제가 다른 유형에 들 수 있습니다.', rows, high: 10 })}` : ''}
       ${forestRows.length ? forest({ title: '반영 비율과 점수의 순위 상관 ρ (학생별 평균)', note: '선이 0을 지나지 않으면 관계의 방향을 어느 정도 믿을 수 있습니다. 어림한 95% 구간이며, 보고 난 뒤에 고른 탐색 분석입니다.', rows: forestRows, digits: 2, left: '← 반대로', right: '함께 →', zeroName: '관계 없음' }) : ''}
       ${dashTable(['비교', '묻는 것', '학생 수', 'ρ', '읽기'], ef.links.map((l) => ({ head: l.label, cells: [`<span class="dash-wrap">${escapeHtml(l.ask)}</span>`, `${l.c.n}명`, n2(l.c.rho), escapeHtml(rhoWord(l.c))] })), '반영 비율과 점수의 관계')}
@@ -171,6 +174,7 @@ function matchCard(d) {
     id: 'rf-match',
     question: '표시한 비율은 실제 글과 맞았나?',
     answer,
+    note: paperNote('reflect', 'matchNote', d),
     body: mt.n ? `${rateBars({ title: '최종 증명의 글이 겹치는 비율: 내 처음 증명 / AI 증명', note: '최종 증명의 연속한 두 글자 묶음 가운데 그 증명에도 있는 비율(문자 이름은 무시)입니다. 증명 글을 모두 읽은 증명만 셉니다.', series: [{ key: 'own', label: '내 1차시 증명과 겹침', tone: 'a' }, { key: 'ai', label: 'AI 2차시 증명과 겹침', tone: 'b' }], rows })}
       ${forestRows.length ? forest({ title: '반영 비율과 글 겹침의 순위 상관 ρ (학생별 평균)', rows: forestRows, digits: 2, left: '← 반대로', right: '함께 →', zeroName: '관계 없음' }) : ''}
       ${list('내 답이 70% 이상이라 했지만 글은 AI 증명에 더 가까운 증명', mt.over, '겹침의 차이가 0.2 넘게 AI 쪽인 것입니다. 손글씨 원본으로 확인해 보세요. 표시를 잘못했거나 AI의 풀이를 고쳐 쓴 것일 수 있습니다.')}
@@ -187,7 +191,7 @@ const CELL_LEVELS = [
 ];
 function diagnosisCard(d) {
   const { dg } = d;
-  if (!dg.n) return dashCard({ id: 'rf-diag', question: '스스로 찾은 보완할 점은 채점과 맞았나?', answer: '1차시를 채점하고 3차시에 보완할 점을 체크한 증명이 아직 없습니다.', body: '' });
+  if (!dg.n) return dashCard({ id: 'rf-diag', question: '스스로 찾은 보완할 점은 채점과 맞았나?', answer: '1차시를 채점하고 3차시에 보완할 점을 체크한 증명이 아직 없습니다.', note: paperNote('reflect', 'diagnosisNote', d), body: '' });
   const { all, none, found } = dg;
   const answer = `체크한 것 가운데 실제로 1차시에서 부족했던 것은 ${pct((all.precision ?? NaN) * 100)}이고, 실제로 부족했던 것 가운데 체크한 것은 ${pct((all.recall ?? NaN) * 100)}입니다. "보완할 점을 찾지 못했다"를 고른 답이 ${none.n}개(${share(none.n, dg.n)})인데, 이 중 ${none.blind}개(${share(none.blind, none.n)})는 1차시 채점에서 부족한 기준이 있었습니다.`;
   const bars = dg.by.map((x) => {
@@ -199,6 +203,7 @@ function diagnosisCard(d) {
     id: 'rf-diag',
     question: '스스로 찾은 보완할 점은 채점과 맞았나?',
     answer,
+    note: paperNote('reflect', 'diagnosisNote', d),
     body: `${rateBars({ title: '체크한 것이 실제와 맞은 정도', note: `1차시와 3차시를 모두 보고 체크가 있는 증명 ${dg.n}개(학생 ${dg.students}명)입니다. 짝이 있는 다섯 기준만 비교합니다.`, series: [{ key: 'recall', label: '실제로 부족했던 것 중 체크함', tone: 'a' }, { key: 'precision', label: '체크한 것 중 실제로 부족했음', tone: 'b' }], rows: [{ label: '다섯 기준 모두', strong: true, values: { recall: { n: all.both + all.missed, k: all.both }, precision: { n: all.both + all.extra, k: all.both } } }, ...dg.by.map((x) => ({ label: x.check, sub: `채점 기준: ${x.title}`, values: { recall: { n: x.both + x.missed, k: x.both }, precision: { n: x.both + x.extra, k: x.both } } }))] })}
       ${stackedBars({ title: '체크와 채점이 만난 네 경우(%)', levels: CELL_LEVELS, wide: true, groups: [{ label: '보완할 점 (채점 기준)', rows: bars.map((b) => ({ label: b.label, shares: b.shares, counts: b.counts, value: b.value, sub: '찾아낸 비율' })) }] })}
       ${dashTable(['', '답 수', '1차시 평균 점수', '실제로 부족한 기준 수(평균)', '체크한 기준 수(평균)'], [
@@ -218,6 +223,7 @@ function aiFlawCard(d) {
     id: 'rf-aiflaw',
     question: 'AI 증명의 부족한 점을 알아챘나?',
     answer,
+    note: paperNote('reflect', 'aiFlawNote', d),
     body: `${ai.n ? rateBars({ title: '"AI 증명에서 보완할 점"에 내용을 쓴 비율', note: '"없음"·"모름" 같은 답은 쓰지 않은 것으로 셉니다. 채점은 2차시에 학생이 옮겨 적은 AI 증명의 점수입니다.', series: [{ key: 'wrote', label: '보완할 점을 씀', tone: 'a' }], rows: [{ label: 'AI 증명에 부족한 기준이 있었음', values: { wrote: ai.flawed } }, { label: 'AI 증명이 만점이었음', values: { wrote: ai.perfect } }] }) : ''}
       ${e.n ? `<p class="meta">대화에서 AI 답에 오류가 있다고 태그한 명제 ${e.n}개 중, 대화 중에 학생이 오류를 짚은 것은 ${of(e.pointed, e.n)}${e.known ? `, 3차시에 AI 증명의 보완할 점을 쓴 것은 ${of(e.wroteFix, e.known)}` : ''}입니다.</p>` : ch.done ? '<p class="meta">확인한 대화에서 AI 답에 오류가 있다고 태그한 명제가 없습니다.</p>' : ''}
       <p class="meta">보완할 점의 내용이 맞는지는 서술 답 탭에서 읽어야 하며, 여기서는 썼는지만 셉니다.</p>`,
@@ -231,7 +237,7 @@ function diffCell(o) {
 }
 function chatCard(d) {
   const { ch } = d;
-  if (!ch.chats) return dashCard({ id: 'rf-chat', question: 'AI 대화는 반영 비율·점수와 어떻게 이어졌나?', answer: '올린 AI 대화가 없습니다.', body: '' });
+  if (!ch.chats) return dashCard({ id: 'rf-chat', question: 'AI 대화는 반영 비율·점수와 어떻게 이어졌나?', answer: '올린 AI 대화가 없습니다.', note: paperNote('reflect', 'chatNote', d), body: '' });
   const usable = ch.tagRows.filter((t) => t.n);
   const clearly = (t, key) => {
     const o = t.outcomes.find((x) => x.key === key);
@@ -253,6 +259,7 @@ function chatCard(d) {
     id: 'rf-chat',
     question: 'AI 대화는 반영 비율·점수와 어떻게 이어졌나?',
     answer,
+    note: paperNote('reflect', 'chatNote', d),
     body: `${ch.done < ch.chats ? notice('warn', `확인을 끝낸 대화는 ${ch.done}개입니다`, '태그와 옮겨 적은 방법은 선생님이 확인을 끝낸 대화만 셉니다. 나머지를 확인하면 결과가 바뀝니다.') : ''}
       ${ch.done ? `${dashTable(['대화 태그', '있는 학생', '없는 학생', ...OUTCOMES.map((o) => `${o.label}: 차이 [95% 구간]`)], ch.tagRows.map((t) => ({ head: t.label, cells: [`${t.n}명`, `${t.none}명`, ...t.outcomes.map(diffCell)] })), '대화 태그와 결과')}
       <p class="meta">태그는 명제마다 붙인 것을 학생 단위로 합쳤습니다(어느 명제에서든 붙었으면 "있음"). 비교한 태그가 많아 보정하지 않았으니 한두 개의 차이로 결론짓지 마세요.</p>
@@ -273,6 +280,7 @@ function studentsCard(d) {
     id: 'rf-students',
     question: '학생 한 명씩 보면?',
     answer: `반영 비율을 표시한 학생 ${students.length}명입니다. 반영 비율이 높은 순서입니다.`,
+    note: paperNote('reflect', 'studentsNote', d),
     body: `<details class="disclosure"><summary>학생별 표 (${students.length}명)</summary>
       ${dashTable(['연구 번호', '반', '나의 답변 비율(평균)', '1차시', 'AI', '최종', '향상', '보낸 말', '대화 태그'], list.map((s) => {
         const c = by.get(s.code);
@@ -291,6 +299,7 @@ function robustCard(allItems, view) {
     id: 'rf-robust',
     question: '확인한 답만 써도 같은 결과인가?',
     answer,
+    note: paperNote('reflect', 'robustNote', r, have),
     body: `${have.length ? forest({ title: '반영 비율 × 점수 향상의 순위 상관 ρ: 학생 고르기별', rows: have.map((s) => ({ label: s.label, sub: `학생 ${s.c.n}명 · 나의 답변 평균 ${pct(s.mean)}`, value: s.c.rho, lo: s.c.lo, hi: s.c.hi, clear: s.c.lo > 0 || s.c.hi < 0 })), digits: 2, left: '← 반대로', right: '함께 →', zeroName: '관계 없음' }) : ''}
       ${dashTable(['학생 고르기', '반영 비율을 읽은 증명', '학생 수', '나의 답변 비율(평균)', 'ρ'], r.sets.map((s) => ({ head: s.label, cells: [`${s.rows.length}개`, `${s.students.length}명`, pct(s.mean), n2(s.c.rho)] })), '학생 고르기별 결과')}
       <p class="meta">위의 반·명제 조건은 이 칸의 반 묶음에는 적용되지 않습니다(명제 조건만 따름). 점수 출처는 지금 고른 것을 씁니다.</p>`,
@@ -356,6 +365,7 @@ export function reflectOverviewCard(all, view, usable, href) {
   const c = ef.links[0].c;
   return `<article class="panel an-card an-card--wide" aria-labelledby="ov-reflect">${head}
     <p class="dash-card__answer">${escapeHtml(bits)}</p>
+    ${explainFold(paperNote('reflect', 'reflectOverviewNote'), '이 칸 풀어 읽기: 무엇을 보여 주나요?')}
     <div class="ov-survey ov-score">
       <div class="dash-hero__main"><span class="dash-hero__eyebrow">나의 답변 비율의 평균</span>${meter(o.mean)}
         <p class="meta">반영 비율을 읽은 증명 ${o.marked}개(확인한 것 ${o.confirmed}개), 학생 ${d.students.length}명.${ch.chats ? ` 확인한 AI 대화 ${ch.done}/${ch.chats}개.` : ''}</p></div>

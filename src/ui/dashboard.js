@@ -278,9 +278,51 @@ export const findings = (list) => `<ul class="dash-findings">${list.map((f) => `
   <span class="finding__text">${escapeHtml(f.text)}</span>
 </li>`).join('')}</ul>`;
 
-/** 질문 하나를 다루는 카드. answer는 그 질문에 대한 한두 문장 답(글) */
-export const dashCard = ({ id, question, answer = '', body }) => `<section class="panel dash-card" id="${id}" aria-labelledby="${id}-h" tabindex="-1">
-  <header class="dash-card__head"><h2 id="${id}-h" class="dash-card__question">${escapeHtml(question)}</h2>${answer ? `<p class="dash-card__answer">${escapeHtml(answer)}</p>` : ''}</header>
+// ── 분석 풀이(2026-12-06 사용자 요청) ──
+// 카드마다 파란 답 칸 아래에 접어 둔다. 중·고등학생도 읽을 수 있게 "왜 → 자료 → 방법(도구의 배경) → 결과 → 뜻 → 한계 → 생각해 볼 점" 차례로 쓴다.
+// 글에서 **굵게**만 쓸 수 있다(나머지는 그대로 글자로 보인다).
+const richText = (text) => escapeHtml(text).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+const paras = (v) => (Array.isArray(v) ? v : [v]).filter(Boolean);
+const NOTE_PARTS = [
+  ['why', '왜 이 분석을 했나요?'],
+  ['data', '어떤 자료를 썼나요?'],
+  ['how', '어떻게 분석했나요?'],
+  ['result', '무엇이 나왔나요?'],
+  ['meaning', '그래서 무슨 뜻인가요?'],
+  ['limits', '조심해서 볼 점(한계)'],
+  ['think', '더 생각해 볼 점'],
+];
+const LIST_PARTS = new Set(['limits', 'think']);
+/** 분석 도구 한 가지: 이름, 왜 이 도구를 가져왔는지(배경), 어떻게 계산하는지, 읽는 법 */
+const toolBox = (t) => `<div class="explain-tool">
+  <p class="explain-tool__name"><span class="explain-tool__tag">분석 도구</span>${escapeHtml(t.name)}</p>
+  ${t.why ? `<p><b>왜 가져왔나요?</b> ${richText(t.why)}</p>` : ''}
+  ${t.what ? `<p><b>어떻게 계산하나요?</b> ${richText(t.what)}</p>` : ''}
+  ${t.read ? `<p><b>어떻게 읽나요?</b> ${richText(t.read)}</p>` : ''}
+</div>`;
+/**
+ * 분석 풀이(접힘). note: { why, data, how, tools: [{ name, why, what, read }], result, meaning, limits, think }
+ * 값은 문단 글 하나나 문단 글 목록. limits·think는 점 목록으로 쓴다. 비어 있는 칸은 그리지 않는다.
+ */
+export function explainFold(note, summary = '이 분석 풀어 읽기: 왜 했고, 무엇을 알 수 있나요?') {
+  if (!note) return '';
+  const part = ([key, title]) => {
+    const list = paras(note[key]);
+    const tools = key === 'how' ? note.tools ?? [] : [];
+    if (!list.length && !tools.length) return '';
+    const text = LIST_PARTS.has(key)
+      ? `<ul class="explain__list">${list.map((p) => `<li>${richText(p)}</li>`).join('')}</ul>`
+      : list.map((p) => `<p>${richText(p)}</p>`).join('');
+    return `<section class="explain__part explain__part--${key}"><h3 class="explain__title">${escapeHtml(title)}</h3>${text}${tools.map(toolBox).join('')}</section>`;
+  };
+  return `<details class="dash-explain"><summary><span class="dash-explain__label">${escapeHtml(summary)}</span><span class="dash-explain__hint" aria-hidden="true">눌러서 열기</span></summary>
+  <div class="explain">${NOTE_PARTS.map(part).join('')}</div>
+</details>`;
+}
+
+/** 질문 하나를 다루는 카드. answer는 그 질문에 대한 한두 문장 답(글), note는 접어 두는 분석 풀이(explainFold) */
+export const dashCard = ({ id, question, answer = '', note = null, body }) => `<section class="panel dash-card" id="${id}" aria-labelledby="${id}-h" tabindex="-1">
+  <header class="dash-card__head"><h2 id="${id}-h" class="dash-card__question">${escapeHtml(question)}</h2>${answer ? `<p class="dash-card__answer">${escapeHtml(answer)}</p>` : ''}${explainFold(note)}</header>
   ${body}
 </section>`;
 

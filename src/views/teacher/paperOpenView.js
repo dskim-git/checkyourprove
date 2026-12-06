@@ -8,8 +8,9 @@ import { byClass, compareQuestions, confirmedCompare, LENGTH_BINS, outcomes } fr
 import { isConfirmed, paperItems, paperSaveState } from '../../state/paperStore.js';
 import { wordCloud } from '../../ui/charts.js';
 import { notice } from '../../ui/components.js';
-import { choiceChips, dashCard, dashTable, findings, forest, glossary, jumpBar, percentText, rateBars, signedNum, stackedBars, stageDots } from '../../ui/dashboard.js';
+import { choiceChips, dashCard, dashTable, explainFold, findings, forest, glossary, jumpBar, percentText, rateBars, signedNum, stackedBars, stageDots } from '../../ui/dashboard.js';
 import { escapeHtml } from '../../ui/dom.js';
+import { paperNote } from './paperNotes.js';
 import { reviewHref, SAVE_TEXT } from './paperParts.js';
 
 const n1 = (v) => (Number.isFinite(v) ? v.toFixed(1) : '–');
@@ -121,6 +122,7 @@ function answersCard(s, row, view, run) {
     id: 'op-answers',
     question: '학생들은 어떻게 답했나?',
     answer,
+    note: paperNote('open', 'answersNote', s, row),
     body: `${tools(s, view, run)}
       ${row.grouped ? '' : notice('eye', '아직 비슷한 답끼리 묶지 않았습니다', '누르면 AI(관리자 설정의 교사 보조용 모델)가 이 질문의 답을 읽고 묶음(3~8개)을 정한 뒤 답마다 묶음을 고릅니다. 답 글과 명제 번호만 보내고 연구 번호와 반, 손글씨 그림은 보내지 않습니다. 묶은 뒤 묶음 이름과 각 답의 묶음을 직접 고칠 수 있습니다.')}
       ${ai?.fallback ? notice('warn', 'AI를 쓰지 못해 낱말 규칙으로 묶었습니다', '같은 낱말이 들어 있는지로만 묶어 뜻을 정확히 가르지 못합니다. AI 설정을 확인하고 "처음부터 다시 묶기"를 누르거나 묶음을 직접 고쳐 주세요.') : ''}
@@ -139,6 +141,7 @@ function compareCard(rows, view) {
     id: 'op-compare',
     question: '네 가지 서술 질문을 나란히 보면?',
     answer,
+    note: paperNote('open', 'compareNote', rows),
     body: `${rateBars({ title: '답한 활동지 중 내용을 쓴 답의 비율', note: '"없음"·"모름" 같은 답은 내용이 없는 것으로 셉니다.', series: [{ key: 'v', label: '내용을 쓴 답', tone: 'a' }], rows: rows.map((r) => ({ label: r.q.label, sub: `답 ${r.written}개 · ${r.grouped ? `묶음 ${r.groups}개` : '아직 묶지 않음'}`, strong: r.id === view.openQ, values: { v: { k: r.content, n: r.written } } })) })}
       ${stackedBars({ title: '내용을 쓴 답의 길이(%)', note: '글자 수는 공백을 뺀 것이고, 오른쪽은 중앙값입니다.', levels: LENGTH_LEVELS, wide: true, groups: [{ label: '질문', rows: rows.map((r) => ({ label: r.q.label, shares: r.bins.map((k) => (r.content ? k / r.content : 0)), counts: r.bins, value: r.median == null ? '–' : `${r.median}자`, sub: `${r.content}개` })) }] })}
       ${dashTable(['질문', '답한 수', '내용을 쓴 답', '"없음"·"모름"', '묶음', '가장 많은 묶음'], rows.map((r) => ({ head: r.q.label, strong: r.id === view.openQ, cells: [`${r.written}개`, `${r.content}개 (${share(r.content, r.written)})`, `${r.none}개`, r.grouped ? `${r.groups}개` : '–', r.top ? `${escapeHtml(r.top.label)} ${r.top.count}개` : '–'] })), '서술 질문 비교')}
@@ -160,6 +163,7 @@ function outcomeCard(s, o, view) {
     id: 'op-outcome',
     question: '답에 따라 점수와 반영 비율이 달랐나?',
     answer,
+    note: paperNote('open', 'outcomeNote', s, o),
     body: `${rows.length ? stageDots({ title: '답의 종류별 평균 점수', note: '세 차시를 모두 채점한 증명만 평균했습니다. 증명(학생 × 명제) 단위라 같은 학생이 여러 번 들어갈 수 있습니다.', rows: rows.map((r) => ({ label: r.label, sub: r.sub, values: r.values })), high: 10 }) : ''}
       ${forestRows.length ? forest({ title: '내용을 쓴 답 − "없음"·"모름" 답의 차이와 95% 구간', note: '양쪽 증명이 3개 이상인 결과만 그립니다. 탐색 분석이며 원인을 뜻하지 않습니다.', rows: forestRows, digits: 1, left: '← 없음 쪽이 높음', right: '내용 쪽이 높음 →', zeroName: '차이 없음' }) : ''}
       ${dashTable(['답의 종류', '답 수', '채점한 증명', '1차시', 'AI', '최종', '점수 향상', '나의 답변 비율', `${s.q.stage}차시 확신`], [{ label: '내용을 쓴 답', n: o.content }, { label: '"없음"·"모름"', n: o.none }, ...o.groups.map((g) => ({ label: g.label, n: g }))].map((r) => ({ head: r.label, cells: [`${r.n.n}개`, `${r.n.graded}개`, n1(r.n.v[1]), n1(r.n.v[2]), n1(r.n.v[3]), s1(r.n.improve), pc(r.n.pct), n1(r.n.conf)] })), '답의 종류별 결과')}
@@ -178,6 +182,7 @@ function classCard(s, row) {
     id: 'op-class',
     question: '9반과 10반은 다르게 답했나?',
     answer,
+    note: paperNote('open', 'classNote', s, row, c),
     body: c.totals[0] && c.totals[1] ? `${rateBars({ title: '그 반의 답 가운데 비율', note: '반마다 답이 적어 작은 차이는 우연일 수 있습니다. 위의 반 조건과 상관없이 두 반을 모두 씁니다.', series: [{ key: 'c9', label: '9반', tone: 'a' }, { key: 'c10', label: '10반', tone: 'b' }], rows })}` : '',
   });
 }
@@ -204,6 +209,7 @@ function listCard(s, whole, view) {
   return dashCard({
     id: 'op-list',
     question: '묶음마다 어떤 답이 들어 있나? 읽고 고치기',
+    note: paperNote('open', 'listNote', s),
     answer: `${groups.length}개 묶음의 답을 읽어 보고, 맞지 않으면 "묶음 고치기"로 이름과 답의 묶음을 바꿉니다.${s.loose.length ? ` 아직 묶지 않은 답이 ${s.loose.length}개 있습니다.` : ''}`,
     body: `${view.openEdit ? '<p class="meta">답 옆에서 묶음을 고르면 바로 저장합니다. 묶음 이름과 설명은 칸을 벗어나면 저장합니다.</p>' : ''}
       <div class="open-groups">${groups.map(groupBlock).join('')}
@@ -214,12 +220,13 @@ function listCard(s, whole, view) {
   });
 }
 
-function robustCard(cmp) {
+function robustCard(cmp, view) {
   const answer = `확인한 답만 쓰면 답은 ${cmp.nAll}개에서 ${cmp.nConfirmed}개가 됩니다. "없음"·"모름"의 비율은 ${percentText(cmp.noneConfirmed)}(모두 쓰면 ${percentText(cmp.noneAll)})입니다.`;
   return dashCard({
     id: 'op-robust',
     question: '확인한 답만 써도 같은 결과인가?',
     answer,
+    note: paperNote('open', 'robustNote', cmp, view),
     body: `${cmp.rows.length ? dashTable(['묶음', '모든 답', '확인한 답만'], cmp.rows.map((r) => ({ head: r.label, cells: [`${r.nAll}개 (${percentText(r.all)})`, `${r.nConfirmed}개 (${percentText(r.confirmed)})`] })), '확인 여부에 따른 묶음별 비율') : ''}
       <p class="meta">확인하지 않은 판독에는 읽기 오류가 있을 수 있어, 확인한 답이 적으면 비율이 크게 달라집니다. 이 칸은 반·명제 조건을 따르고 묶음은 그대로입니다.</p>`,
   });
@@ -261,7 +268,7 @@ export function openSection(all, view, run, usable) {
     ${outcomeCard(s, o, view)}
     ${classCard(s, row)}
     ${listCard(s, whole, view)}
-    ${robustCard(cmp)}
+    ${robustCard(cmp, view)}
     ${notice('eye', '결과를 읽을 때 주의할 점', CAUTION)}
     ${glossary('op-terms', '용어 설명: 이 숫자들은 무엇을 뜻하나요? (눌러서 열기·접기)', terms(s, row))}
   </div>`;
@@ -276,6 +283,7 @@ export function openOverviewCard(all, view, usable, href) {
   const top = rows.map((r) => (r.top ? `${r.q.label.replace(/^\d차시 /, '')} 「${r.top.label}」 ${share(r.top.count, r.written)}` : null)).filter(Boolean);
   return `<article class="panel an-card" aria-labelledby="ov-open">${head}
     <p class="dash-card__answer">${escapeHtml(`내용을 쓴 답의 비율은 ${rows.map((r) => `${r.q.label.replace(/^\d차시 /, '')} ${percentText(r.contentShare)}`).join(', ')}입니다. ${coded ? `묶은 질문 ${coded}개의 가장 많은 묶음: ${top.join(' / ')}.` : '아직 비슷한 답끼리 묶은 질문이 없습니다.'}`)}</p>
+    ${explainFold(paperNote('open', 'openOverviewNote'), '이 칸 풀어 읽기: 무엇을 보여 주나요?')}
     <ul class="an-open-list">${rows.map((r) => `<li><span>${escapeHtml(r.q.label)}</span><span class="meta">답 ${r.written}개, 내용을 쓴 답 ${r.content}개(${share(r.content, r.written)})${r.top ? `, 가장 많은 묶음 "${escapeHtml(r.top.label)}" ${r.top.count}개 (${share(r.top.count, r.written)})` : r.grouped ? '' : ', 아직 묶지 않음'}</span></li>`).join('')}</ul>
   </article>`;
 }
