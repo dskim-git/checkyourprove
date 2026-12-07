@@ -1,5 +1,5 @@
 // 관리자 > 수기 연구 > 연구 분석 (#/admin/paper/analysis/메뉴)
-// 주제별 메뉴(2026-12-02 사용자 요청): 한눈에 보기, 사전·사후 설문, 증명 점수, 반영 비율과 자기 진단, 확신·증명법·체크, 서술 답, 채점 품질.
+// 주제별 메뉴(2026-12-02 사용자 요청): 한눈에 보기, 사전·사후 설문, 설문 구조(CFA, 2026-12-07), 증명 점수, 반영 비율과 자기 진단, 확신·증명법·체크, 서술 답, 채점 품질.
 // 사전·사후 설문 탭과 한눈에 보기의 설문 칸은 paperSurveyView.js(대시보드 부품은 ui/dashboard.js). 다른 탭을 고치면 한눈에 보기의 그 칸도 함께 고친다(2026-12-04 사용자 요청).
 // 증명 점수 탭과 한눈에 보기의 점수 칸은 paperScoreView.js. 설문은 미리 계산한 통계(학생별 응답을 묶은 것), 점수는 선생님이 채점을 끝낸 것만 쓴다.
 // 서술 답은 AI가 비슷한 뜻끼리 묶고 관리자가 고친다(services/paperOpen.js). 낱말 빈도는 워드클라우드로 본다.
@@ -16,6 +16,7 @@ import { loadPaperNotes, paperNotesReady } from './paperNotes.js';
 import { downloadCsv, paperChrome, withPaper } from './paperParts.js';
 import { scoreCsv, scoreOverviewCard, scoreSection, scoreStudentsCsv } from './paperScoreView.js';
 import { answerCsv, answerOverviewCard, answerSection, answerUnitsCsv } from './paperAnswerView.js';
+import { cfaCsv, cfaOverviewCard, cfaSection } from './paperCfaView.js';
 import { chatCsv, chatOverviewCard, chatSection, chatStudentsCsv } from './paperChatDashView.js';
 import { openOverviewCard, openSection } from './paperOpenView.js';
 import { qualityCsv, qualityOverviewCard, qualityRecheckCsv, qualitySection } from './paperQualityView.js';
@@ -27,6 +28,7 @@ import { surveyCsv, surveyOverviewCard, surveySection } from './paperSurveyView.
 const MENU = [
   { id: 'overview', label: '한눈에 보기', lead: '주제마다 핵심 수치만 모았습니다. 자세한 그래프와 표는 각 메뉴에서 봅니다.' },
   { id: 'survey', label: '사전·사후 설문', lead: 'AI 리터러시 설문(20문항, 5점 척도)이 사전에서 사후로 어떻게 달라졌는지 봅니다. 위에서부터 핵심 결과, 질문별 그래프와 표, 용어 설명 순서입니다.' },
+  { id: 'cfa', label: '설문 구조(CFA)', lead: '사전·사후 설문을 네 영역(5문항씩)으로 나눈 구조가 학생들의 응답에 맞는지 확인적 요인분석(CFA)으로 점검합니다. 학생이 적어 확정이 아니라 영역별 결과를 얼마나 조심해서 읽을지 알려 주는 참고입니다.' },
   { id: 'score', label: '증명 점수', lead: '1차시 나의 증명, 2차시 AI의 증명, 3차시 최종 증명의 점수가 어떻게 달라졌는지 봅니다. 위에서부터 핵심 결과, 질문별 그래프와 표, 용어 설명 순서입니다.' },
   { id: 'reflect', label: '반영 비율과 자기 진단', lead: '학생이 3차시에 표시한 나의 답변 비율과 보완할 점 체크가 점수, 실제 글, AI 대화 태그와 어떻게 이어지는지 봅니다. 위에서부터 핵심 결과, 질문별 그래프와 표, 용어 설명 순서입니다.' },
   { id: 'answers', label: '확신·증명법·체크', lead: '학생이 활동지에 표시한 확신(별), 체크한 증명 방법, 보완할 점 체크가 차시마다 어떻게 달라졌고 점수·실제 증명법과 어떻게 이어지는지 봅니다. 위에서부터 핵심 결과, 질문별 그래프와 표, 용어 설명 순서입니다.' },
@@ -42,6 +44,7 @@ const menuNav = (tab) => `<nav class="an-menu" aria-label="연구 분석 메뉴"
 function overview(all, items, view, usable) {
   return `<div class="an-overview">
     ${surveyOverviewCard(paperStats('survey'), paperSurveys(), analysisHref('survey'))}
+    ${cfaOverviewCard(paperStats('survey'), paperSurveys(), analysisHref('cfa'))}
     ${scoreOverviewCard(items, view.source, analysisHref('score'))}
     ${reflectOverviewCard(all, view, usable, analysisHref('reflect'))}
     ${answerOverviewCard(all, view, usable, analysisHref('answers'))}
@@ -63,7 +66,7 @@ const filterBar = (view, items) => {
 };
 
 // 메뉴를 옮겨도 고른 조건을 지킨다(이 탭에서만)
-const view = { klass: 'all', confirmed: false, source: 'r1', surveySet: 'all', openQ: PAPER_OPEN[0].id, openEdit: false, prop: 'all', pair: 'r1-r2' };
+const view = { klass: 'all', confirmed: false, source: 'r1', surveySet: 'all', cfaSet: 'all', openQ: PAPER_OPEN[0].id, openEdit: false, prop: 'all', pair: 'r1-r2' };
 const run = { step: null, error: '' };
 
 /** 다시 그릴 때 펼쳐 둔 칸을 알아보는 이름(그래프마다 있는 "표로 보기"를 서로 구별한다) */
@@ -83,6 +86,7 @@ export function renderPaperAnalysis(root, [tabId] = []) {
       const body = {
         overview: () => overview(all, items, view, usable),
         survey: () => surveySection(paperStats('survey'), paperSurveys(), view.surveySet),
+        cfa: () => cfaSection(paperStats('survey'), paperSurveys(), view.cfaSet),
         score: () => scoreSection(all, view, usable),
         reflect: () => reflectSection(all, view, usable),
         answers: () => answerSection(all, view, usable),
@@ -94,7 +98,7 @@ export function renderPaperAnalysis(root, [tabId] = []) {
         ${paperChrome('analysis', '종이 활동지와 사전·사후 설문의 결과를 주제별로 봅니다. 관리자만 볼 수 있습니다.')}
         ${menuNav(tab)}
         <p class="an-lead">${escapeHtml(menu.lead)}</p>
-        ${['survey', 'score', 'reflect', 'answers', 'chat', 'open', 'quality'].includes(tab) ? '' : filterBar(view, items)}
+        ${['survey', 'cfa', 'score', 'reflect', 'answers', 'chat', 'open', 'quality'].includes(tab) ? '' : filterBar(view, items)}
         ${body}
       </div>`;
       root.querySelectorAll('details').forEach((d) => { if (open.includes(foldKey(d))) d.open = true; });
@@ -167,6 +171,8 @@ export function renderPaperAnalysis(root, [tabId] = []) {
         keep();
       } else if (action === 'survey-csv') {
         downloadCsv(surveyCsv(paperStats('survey'), paperSurveys()), '수기연구-설문-결과표.csv');
+      } else if (action === 'cfa-csv') {
+        downloadCsv(cfaCsv(paperStats('survey'), paperSurveys()), '수기연구-설문구조CFA-결과표.csv');
       } else if (action === 'score-csv' || action === 'score-students-csv') {
         const own = paperItems().filter((i) => (view.klass === 'all' || String(Number(i.class)) === view.klass) && (view.prop === 'all' || i.prop === view.prop));
         const students = action === 'score-students-csv';

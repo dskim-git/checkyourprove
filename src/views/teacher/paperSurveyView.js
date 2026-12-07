@@ -110,7 +110,7 @@ function factorCard(b) {
     body: `${dumbbell({ title: '사전 평균과 사후 평균', rows: rows.map((f, i) => ({ label: label(f, i), pre: f.pre, post: f.post, strong: !i })) })}
       ${forest({ title: '평균 변화(사후 − 사전)와 95% 신뢰구간', note: '선이 0을 지나지 않으면 변화의 방향을 어느 정도 믿을 수 있습니다.', rows: rows.map((f, i) => ({ label: label(f, i), sub: `효과크기 ${effectWord(f.dz)}`, value: f.diff, lo: f.lo, hi: f.hi, clear: f.lo > 0 || f.hi < 0, strong: !i })), left: '← 사전이 높음', right: '사후가 높음 →' })}
       ${dashTable(head, body, '영역별 설문 결과')}
-      <p class="meta">판정은 신뢰구간이 0을 지나지 않고 t 검정과 윌콕슨 검정의 보정한 p가 모두 .05보다 작으면 "분명한", 일부만 만족하면 "근거는 약함"입니다. 네 영역은 홀름 방법으로 보정했습니다.</p>
+      <p class="meta">판정은 신뢰구간이 0을 지나지 않고 t 검정과 윌콕슨 검정의 보정한 p가 모두 .05보다 작으면 "분명한", 일부만 만족하면 "근거는 약함"입니다. 네 영역은 홀름 방법으로 보정했습니다. 네 영역 구분이 학생들의 응답에도 나타나는지는 연구 분석 > 설문 구조(CFA)에서 점검합니다(영역끼리 많이 겹치면 영역별 차이는 조심해서 읽습니다).</p>
       ${foldTable('자세한 통계표(논문·보고서용)', dashTable(full, fullRows, '영역별 자세한 통계'))}`,
   });
 }
