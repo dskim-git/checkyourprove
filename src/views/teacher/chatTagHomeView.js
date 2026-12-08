@@ -8,7 +8,7 @@ import { TAG_SCOPES } from '../../data/chatTags.js';
 import { escapeHtml } from '../../ui/dom.js';
 import { breadcrumb, notice } from '../../ui/components.js';
 import { allTagIds, chatQueue, raterChoice, tagLabel } from './chatTagParts.js';
-import { handleScopeEvent, scopePicker } from './sessionScope.js';
+import { samplesNotice, handleScopeEvent, scopePicker } from './sessionScope.js';
 
 const percent = (v) => (v == null ? '–' : `${Math.round(v * 100)}%`);
 const kappaText = (v) => (v == null ? '계산 불가' : v.toFixed(2));
@@ -47,6 +47,7 @@ export function renderChatTagHome(root) {
         <h1>AI 대화 태그</h1>
         <p class="lead">2단계에서 학생이 AI와 나눈 대화를 읽고 질문마다, 그리고 대화 전체에 태그를 붙입니다. 면담 후보(대화를 잘 쓴 학생, 목적과 다르게 쓴 학생)를 고르는 근거가 됩니다.</p>
       </header>
+      ${samplesNotice(g)}
       ${isFirebase ? notice('info', '태그 기록은 서버에 저장돼요', '같은 반 담당 선생님들과 함께 쓰고, 학생은 볼 수 없어요. "예시 학생"의 태그만 이 브라우저에 남아요. 블라인드와 예시 학생 설정은 증명 채점과 같습니다.') : notice('warn', '프로토타입 상태입니다', '태그 기록은 이 브라우저에만 저장됩니다. 블라인드와 예시 학생 설정은 증명 채점과 같습니다.')}
 
       <section class="panel" aria-labelledby="chat-settings-heading">

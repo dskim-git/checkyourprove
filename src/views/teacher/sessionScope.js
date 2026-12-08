@@ -4,6 +4,13 @@
 import { getGrading, updateGradingSettings } from '../../state/gradingStore.js';
 import { sessionLabel, sessionsByClass } from '../../state/sessionStore.js';
 import { escapeHtml } from '../../ui/dom.js';
+import { notice } from '../../ui/components.js';
+import { isFirebase } from '../../state/appMode.js';
+
+/** 서버 모드에서 예시 학생을 켜 두었을 때 화면 위쪽에 알린다(2026-12-08) */
+export const samplesNotice = (g = getGrading()) => (isFirebase && g.includeSamples
+  ? notice('warn', '예시 학생을 함께 보고 있어요', '화면 확인용 가상 학생 6명이 목록과 분석, 내려받는 파일에 함께 들어가요. 실제 학생만 보려면 보기 설정에서 "예시 학생 포함"을 끄세요.')
+  : '');
 
 /** 지금 포함한 세션 설명 (예: "1반 1회차, 2반 1회차" 또는 "모든 세션") */
 export function scopeText(g = getGrading()) {

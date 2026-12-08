@@ -43,7 +43,9 @@ const STORAGE_KEY = 'checkyourprove.prototype.grading.v1';
 //   예시 학생(sample-…)의 채점은 지금처럼 이 브라우저에 둔다(서버에 없는 가상 학생).
 // 서버 학생 id는 '회차id_uid'(state/researchRoster.js). 같은 학생이 여러 회차에 있어도 채점이 섞이지 않는다.
 export const TOOL_KEYS = ['raters', 'rubric', 'rubricEditedAt', 'chatTags', 'aiAsRater'];
-export const PREF_KEYS = ['currentRater', 'blind', 'includeSamples', 'sortBy', 'scopeSessionIds', 'includeNonConsent', 'analysisSource', 'seeds'];
+export const PREF_KEYS = ['currentRater', 'blind', 'includeSamples', 'sortBy', 'scopeSessionIds', 'includeNonConsent', 'analysisSource', 'seeds', 'prefsV'];
+// 보기 설정의 판. 2(2026-12-08 정식 버전): 예시 학생을 처음에 끄고, 이 판 전에 저장된 "예시 학생 포함"은 따르지 않는다(한 번 끔)
+const PREFS_V = 2;
 export const BY_RATER = ['scores', 'aiGrades', 'chatTagging', 'chatTagAi'];
 /** 채점 대상·대화 key의 학생 id가 예시 학생인가 */
 export const isSampleKey = (key) => String(key).startsWith('sample-');
@@ -70,7 +72,8 @@ const DEFAULTS = () => ({
   raters: [{ id: 'r1', name: '채점자 1' }, { id: 'r2', name: '채점자 2' }],
   currentRater: 'r1',
   blind: true,
-  includeSamples: true,
+  includeSamples: !isFirebase, // 서버 모드에서는 가상 학생이 실제 채점·분석·CSV에 섞이지 않게 끔(시연·프로토타입은 켬)
+  prefsV: PREFS_V,
   sortBy: 'mixed',
   scopeSessionIds: null,
   includeNonConsent: false,
@@ -178,7 +181,12 @@ export function applyRemoteTools(tools) {
 /** teacherPrefs/{uid} */
 export function applyRemotePrefs(prefs) {
   const g = getGrading();
-  PREF_KEYS.forEach((k) => { if (prefs && k in prefs) g[k] = prefs[k]; });
+  PREF_KEYS.forEach((k) => {
+    if (!prefs || !(k in prefs)) return;
+    if (k === 'includeSamples' && prefs.prefsV !== PREFS_V) return;
+    g[k] = prefs[k];
+  });
+  g.prefsV = PREFS_V;
   g.seeds ??= {};
 }
 const loadedSessions = new Set();

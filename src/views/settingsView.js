@@ -114,6 +114,7 @@ export function renderSettings(root, [tabParam]) {
         <h2 id="pv-info" class="section-title">개인정보 처리 안내</h2>
         <ul class="answer-list">
           <li>이름·학번·이메일은 관리자만 볼 수 있어요.</li>
+          ${isFirebase ? '<li>AI 점검을 받거나 AI와 대화하면, 내가 쓴 글이 외부 AI 서비스로 전송돼요. 선생님이 채점하거나 대화를 살펴볼 때도 보낼 수 있어요. 앱은 이름이나 학번을 함께 보내지 않지만, 글에 직접 쓴 내용은 그대로 전송돼요.</li>' : ''}
           <li>저장하는 것: 증명 연습의 답과 결과, 활동 시간. 위치·사진·연락처는 모으지 않아요.</li>
           ${inResearch ? `<li>AI와 탐구하기에서는 쓴 증명(글과 필기), AI와 나눈 대화, 설문 응답, 작성 과정을 연구 자료로 모으고, 연구 자료에는 이름 대신 연구 번호를 써요.</li>
           <li>연구 자료는 정해진 날짜가 지나면 지워요.${ethics().irb && ethics().approvalNo ? ` 이 연구는 기관생명윤리위원회 승인(${escapeHtml(ethics().approvalNo)})을 받았어요.` : ''}</li>` : ''}
@@ -145,8 +146,8 @@ export function renderSettings(root, [tabParam]) {
         <h2 id="hp-app" class="section-title">앱 정보</h2>
         <dl class="read-list">
           <div><dt>이름</dt><dd>${escapeHtml(APP_INFO.name)}</dd></div>
-          <div><dt>버전</dt><dd>${escapeHtml(APP_INFO.version)} (${escapeHtml(APP_INFO.stage)})</dd></div>
-          <div><dt>저장 위치</dt><dd>${escapeHtml(isDemo ? '시연 모드: 이 브라우저에만 (서버와 따로)' : isFirebase ? '서버(계정, 학급·세션, 학습·탐구 기록, 채점·면담). 면담 녹음 파일은 아직 이 기기' : APP_INFO.storage)}</dd></div>
+          <div><dt>버전</dt><dd>${escapeHtml(APP_INFO.version)} (${escapeHtml(APP_INFO.released)})</dd></div>
+          <div><dt>저장 위치</dt><dd>${escapeHtml(isDemo ? '시연 모드: 이 브라우저에만 (서버와 따로)' : isFirebase ? '서버(계정, 학급·세션, 학습·탐구 기록, 채점·면담, 면담 녹음)' : '이 브라우저(이 기기)에만')}</dd></div>
         </dl>
         ${isBrowserOnly ? '<p class="meta"><a href="#/demo-data">시연 데이터</a>: 이 브라우저의 기록을 파일로 내보내거나 불러와요.</p>' : ''}
       </section>`;

@@ -191,14 +191,6 @@ function researchForm(classroom) {
       </fieldset>
     </fieldset>
 
-    <fieldset class="choice-group is-unavailable" disabled>
-      <legend class="field__label">연구용 고급 설정 <span class="tag tag--proto">미구현</span></legend>
-      <label class="check">
-        <input type="checkbox"${classroom.flawedAiProofEnabled ? ' checked' : ''}>
-        <span>오류가 포함된 AI 증명 제공 <span class="meta">기본값은 꺼짐입니다. 교사가 명시적으로 설정하고 관리하는 기능으로 따로 구현할 예정입니다.</span></span>
-      </label>
-    </fieldset>
-
     <div class="actions">
       <p class="save-status" data-settings-status aria-live="polite"></p>
       <button type="submit" class="button button--primary">설정 저장</button>

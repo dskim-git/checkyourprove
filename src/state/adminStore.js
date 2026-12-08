@@ -54,7 +54,7 @@ export const PRACTICE_FIELDS = [
   { id: 'revealAfterTries', label: '정답·예시 보기가 나오는 시도 횟수', help: '이 횟수만큼 시도하면 "정답 보기"(빈칸·순서)와 "예시 보기"(단계 쓰기) 버튼이 나옵니다. 보면 그 시도는 통과로 인정하지 않습니다.', type: 'number', min: 1, max: 10, unit: '번' },
   { id: 'soloPassScore', label: '혼자 증명하기 통과 점수', help: 'AI 채점 점수가 이 점수 이상이면 통과입니다.', type: 'number', min: 50, max: 100, unit: '점' },
   { id: 'practiceAi', label: '증명 연습에서 AI 쓰기', help: '끄면 AI 점검·코치·채점을 쓰는 활동(빈 단계 채우기, 단계별로 쌓기, AI 코치와 증명하기, 혼자 증명하기)이 잠깁니다. 연구 기간에 연습 모드 AI를 끌 때 씁니다.', type: 'bool' },
-  { id: 'unlockAll', label: '모든 활동 단계 열기', help: '인증하지 않아도 모든 활동을 고를 수 있습니다(시연·수업 진행용).', type: 'bool' },
+  { id: 'unlockAll', label: '모든 활동 단계 열기', help: '인증하지 않아도 모든 활동을 고를 수 있습니다. 수업에서 특정 활동을 바로 해야 할 때 켭니다.', type: 'bool' },
   { id: 'induction', adminOnly: true, label: '수학적 귀납법 열기', help: '수학적 귀납법은 2학년 대수 단원이라 처음에는 꺼 둡니다. 끄면 증명 연습의 증명법 선택, 배지, 증명법 한눈에 보기의 설명 카드, 교사 업무판에서 빠지고 모든 학급에 똑같이 적용됩니다. 이미 한 기록은 지우지 않으며 다시 켜면 그대로 보입니다.', type: 'bool' },
 ];
 

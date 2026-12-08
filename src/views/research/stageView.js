@@ -177,7 +177,7 @@ export function renderResearchStage(root, [stageParam, indexParam = '0']) {
       const chatPane = `<section class="chat-pane" aria-label="AI와 대화">
           <p class="note-chip">${icons.info}<span>이 AI는 이 명제의 증명에 대한 질문에만 답하고, 고등학교 1학년 교육과정(공통수학1·공통수학2) 안에서 설명해요. 증명과 관계없는 이야기에는 답하지 않아요.</span></p>
           ${usesServerAi()
-    ? `<p class="note-chip">${icons.info}<span>AI의 답이 언제나 옳지는 않아요. 근거를 하나하나 확인하세요. AI는 1단계에서 쓴 나의 증명을 볼 수 없습니다.</span></p>`
+    ? `<p class="note-chip">${icons.info}<span>쓴 글이 외부 AI 서비스로 전송돼요. 이름이나 연락처는 쓰지 마세요. AI의 답이 언제나 옳지는 않으니 근거를 하나하나 확인하세요. AI는 1단계에서 쓴 나의 증명을 볼 수 없습니다.</span></p>`
     : mockAiNote('프로토타입: AI 응답은 미리 준비한 예시이며 실제 AI가 아닙니다. AI는 1단계에서 쓴 나의 증명을 볼 수 없습니다.')}
           <ol class="chat__log" data-chat-log aria-label="AI 대화 기록" aria-live="polite">${chatMessages(item.chat.messages, { pending, prettyAi: true })}</ol>
           <form class="chat__form" data-chat-form novalidate>

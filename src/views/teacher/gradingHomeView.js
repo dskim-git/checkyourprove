@@ -12,7 +12,7 @@ import { raterPairs,
 import { escapeHtml, formatDateTime } from '../../ui/dom.js';
 import { breadcrumb, notice } from '../../ui/components.js';
 import { gradingQueue, pendingChecks } from './gradingParts.js';
-import { handleScopeEvent, scopePicker } from './sessionScope.js';
+import { samplesNotice, handleScopeEvent, scopePicker } from './sessionScope.js';
 
 const percent = (v) => (v == null ? '–' : `${Math.round(v * 100)}%`);
 const kappaText = (v) => (v == null ? '계산 불가' : v.toFixed(2));
@@ -39,6 +39,7 @@ export function renderGradingHome(root) {
         <h1>증명 채점</h1>
         <p class="lead">1단계 나의 증명, 2단계 AI 증명(학생이 옮겨 적은 것), 4단계 최종 증명을 같은 루브릭(${RUBRIC_TOTAL}점 만점)으로 채점해 비교합니다.</p>
       </header>
+      ${samplesNotice(g)}
       ${isFirebase ? notice('info', '채점 기록은 서버에 저장돼요', '같은 반 담당 선생님들과 함께 쓰고(채점자마다 따로), 학생은 볼 수 없어요. "예시 학생"은 화면 확인용 가상 데이터로 채점이 이 브라우저에만 남아요. 제출한 단계만 채점할 수 있습니다.') : notice('warn', '프로토타입 상태입니다', '채점 기록은 이 브라우저에만 저장됩니다. "예시 학생"은 화면 확인용 가상 데이터이고, "이 브라우저 학생"은 이 브라우저에서 AI와 탐구하기를 한 기록입니다. 제출한 단계만 채점할 수 있습니다.')}
 
       <section class="panel" aria-labelledby="grading-settings-heading">
@@ -216,7 +217,7 @@ export function renderGradingHome(root) {
       return `<tr><th scope="row">${escapeHtml(r.name)} ↔ AI</th><td class="num">${res.n}</td><td class="num">${percent(res.exactTotal)}</td><td class="num">${res.meanDiff == null ? '–' : res.meanDiff.toFixed(2)}</td><td class="num">${kappas.length ? kappaText(kappas.reduce((s, v) => s + v, 0) / kappas.length) : '계산 불가'}</td></tr>`;
     }).join('');
     return `<h3 class="an-sub">채점자와 AI 보조 채점자의 일치도</h3>
-      <p class="meta">AI 채점은 지금 예시 규칙(더미)이라 참고용입니다. 기준별 가중 카파의 평균을 함께 보여 줍니다.</p>
+      <p class="meta">${isFirebase ? 'AI 채점은 참고용입니다.' : 'AI 채점은 지금 예시 규칙(더미)이라 참고용입니다.'} 기준별 가중 카파의 평균을 함께 보여 줍니다.</p>
       <div class="table-wrap" role="region" aria-label="채점자와 AI의 일치도" tabindex="0">
         <table class="data-table" data-ai-agreement>
           <thead><tr><th scope="col">짝</th><th scope="col">증명 수</th><th scope="col">합계 정확 일치율</th><th scope="col">합계 평균 차이</th><th scope="col">기준별 카파 평균</th></tr></thead>

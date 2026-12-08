@@ -68,7 +68,8 @@ export function proofText(text, { emptyText = '작성한 내용이 없습니다.
 export function mockAiNote(text = '프로토타입: AI 점검은 실제 AI가 아니라 예시 규칙으로 동작합니다. 각 단계의 핵심(식의 꼴, 근거, 결론)이 드러나면 문자나 표현이 달라도 인정하지만, 예시와 아주 다른 방식으로 쓴 증명은 알아보지 못할 수 있습니다.', serverText = '') {
   // 서버 모드(5-3): 증명 연습도 실제 AI가 점검한다
   if (usesServerAi()) {
-    return `<details class="proto-note">
+    return `<p class="note-chip">${icons.info}<span>AI에 보내는 글은 외부 AI 서비스로 전송돼요. 이름이나 연락처는 넣지 마세요.</span></p>
+    <details class="proto-note">
     <summary>${icons.info}<span>AI 점검 안내</span></summary>
     <p>${escapeHtml(serverText || 'AI가 점검합니다. 표현이나 문자가 예시와 달라도 올바르면 인정하고, 계산·전개나 짝수·홀수의 꼴처럼 수학적으로 틀린 곳은 짚어 줍니다. AI도 틀릴 수 있으니 이상하다고 생각되면 선생님께 물어보세요.')}</p>
   </details>`;

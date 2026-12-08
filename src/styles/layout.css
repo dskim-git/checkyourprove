@@ -88,6 +88,7 @@ body[data-view='lesson'] .app-main { padding-bottom: var(--space-lg); }
   font-size: var(--text-xs);
 }
 body[data-view='lesson'] .app-foot { display: none; }
+.app-foot__version { margin-top: var(--space-2xs); }
 body[data-view='wide'] .app-foot { max-width: var(--app-width-wide); }
 .noscript { padding: var(--space-lg) 0; }
 
